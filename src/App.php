@@ -245,7 +245,9 @@ final class App
      * receives the Request and returns a Response (a legacy-URL redirect, say)
      * or null to fall through to the standard 404. It runs after routing fails
      * and after the rate limiter, before the 404 is built; it does not run for
-     * matched routes or for 405s. It sees every verb and decides for itself.
+     * matched routes or for 405s, except the guest wrong-verb case the
+     * guest_verb_mismatch_as_404 option answers as an unknown path. It sees
+     * every verb and decides for itself.
      * One handler per App; a second registration is an error.
      *
      * @param callable(Request): ?Response $handler

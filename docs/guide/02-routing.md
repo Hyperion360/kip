@@ -253,8 +253,10 @@ other verb attributes, `#[Auth]`, `#[Json]`, `#[CrossSite]`, the 405 on a
 wrong verb, and HEAD served by GET. The login gate, CSRF check, and rate
 limiter run unchanged. A POST to a dotted pattern route is counted by the
 rate limiter's `'*'` fallback, which the convention grammar would otherwise
-skip. A path no pattern matches goes to convention matching untouched, and
-dots stay a 404 there.
+skip. The fallback counts by the request's first path segment, so a pattern
+route that begins with a parameter (say `/<slug>`) is counted under each
+request's own segment, not under one bucket for the route. A path no pattern
+matches goes to convention matching untouched, and dots stay a 404 there.
 
 ## Handling unmatched paths
 
@@ -274,7 +276,10 @@ $app->notFound(function (Request $request): ?Response {
 ```
 
 The handler runs for any request that matches no route, after routing fails
-and before the 404 is built. It does not run for a matched route or for a 405.
+and before the 404 is built. It does not run for a matched route or for a 405,
+with one exception: with `guest_verb_mismatch_as_404` on, a guest's wrong-verb
+request to a gated route goes through the hook, because that option answers it
+as an unknown path.
 The rate limiter runs first, as for any request, and the response leaves
 through the same path as every other, so headers added to responses apply to
 it. The handler sees every verb (GET, HEAD, POST and the rest) and decides for
