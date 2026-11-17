@@ -18,6 +18,20 @@ final class Theme
         return in_array($value, $allowed, true) ? $value : null;
     }
 
+    /** Light or dark from a host site's own `theme` cookie, so the admin panel
+     *  matches a site that already lets visitors pick: night and dark read as
+     *  dark; paper, sepia and light read as light; auto and anything else read
+     *  as no preference (null), and the OS decides.
+     *  The panel's own choice always wins; this is only the fallback. */
+    public static function siteScheme(Request $request, string $cookie = 'theme'): ?string
+    {
+        return match ($request->cookies[$cookie] ?? '') {
+            'night', 'dark' => 'dark',
+            'paper', 'sepia', 'light' => 'light',
+            default => null,
+        };
+    }
+
     /** The Set-Cookie wire value for a theme choice. Empty value + zero
      *  Max-Age is the "auto" deletion both shipped apps use. HttpOnly always:
      *  the preference never needs script access. Secure rides the request's

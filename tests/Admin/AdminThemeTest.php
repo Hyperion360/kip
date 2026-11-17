@@ -109,4 +109,27 @@ final class AdminThemeTest extends TestCase
     {
         $this->assertSame(302, (new TestClient($this->app))->post('/admin/theme', ['theme' => 'dark'])->status);
     }
+
+    /** @return list<array{0: string, 1: ?string}> */
+    public static function siteCookies(): array
+    {
+        return [['night', 'dark'], ['dark', 'dark'], ['paper', 'light'], ['sepia', 'light'], ['light', 'light'], ['auto', null], ['neon', null]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('siteCookies')]
+    public function test_host_site_theme_cookie_is_the_fallback(string $site, ?string $expect): void
+    {
+        $this->client->cookie('theme', $site);
+        $html = $this->client->get('/admin')->body;
+        $expect === null
+            ? $this->assertStringContainsString('<html lang="en">', $html)
+            : $this->assertStringContainsString('<html lang="en" data-theme="' . $expect . '">', $html);
+    }
+
+    public function test_panel_cookie_beats_the_host_site_cookie(): void
+    {
+        $this->client->cookie('theme', 'night');
+        $this->client->cookie('kip_theme', 'light');
+        $this->assertStringContainsString('<html lang="en" data-theme="light">', $this->client->get('/admin')->body);
+    }
 }

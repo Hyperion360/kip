@@ -23,10 +23,10 @@ $back = $back ?? '/admin';
   --kip-btn:#1f4f42;--kip-btn-hover:#2a6a58;--kip-btn-active:#174036;
   --kip-accent-soft:#e3ece6;--kip-ring:#cfe3d9;
   --kip-danger:#9c2f1d;--kip-danger-btn:#9c2f1d;--kip-danger-btn-hover:#83261a;--kip-danger-btn-active:#6d2016;--kip-danger-soft:#f6e6e1;
-  --kip-wash:#e7e5dc;--kip-head:#faf9f6;--kip-input-line:#cfccc2;
+  --kip-wash:#e7e5dc;--kip-head:#faf9f6;--kip-input-line:#8a867b;
   --kip-warn-bg:#f7ecd4;--kip-warn-text:#7a4d00;
   --kip-chip-bg:#efede6;--kip-chip-text:#4b544e;
-  --kip-btn-line:#d6d3c9;
+  --kip-btn-line:#8a867b;
   --kip-code-bg:#17332b;--kip-code-text:#dcebe3;--kip-code-type:#e8cf9a;
   --kip-serif:ui-serif,'Iowan Old Style',Charter,'Bitstream Charter',Georgia,serif;
   --kip-mono:ui-monospace,'SF Mono',Menlo,monospace}
@@ -38,10 +38,10 @@ $back = $back ?? '/admin';
   --kip-btn:#2f6b5a;--kip-btn-hover:#3a7d6a;--kip-btn-active:#285c4d;
   --kip-accent-soft:#1d3a31;--kip-ring:#2f6b5a;
   --kip-danger:#f08a74;--kip-danger-btn:#b23b26;--kip-danger-btn-hover:#c4452e;--kip-danger-btn-active:#9a3220;--kip-danger-soft:#3a211b;
-  --kip-wash:#232a26;--kip-head:#1f2522;--kip-input-line:#3a433e;
+  --kip-wash:#232a26;--kip-head:#1f2522;--kip-input-line:#6e7872;
   --kip-warn-bg:#3a2e14;--kip-warn-text:#e8c270;
   --kip-chip-bg:#242b27;--kip-chip-text:#b4bdb7;
-  --kip-btn-line:#3a433e;
+  --kip-btn-line:#6e7872;
   --kip-code-bg:#0c1411}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;
   --kip-bg:#141816;--kip-panel:#1b201d;--kip-side:#101311;
@@ -51,10 +51,10 @@ $back = $back ?? '/admin';
   --kip-btn:#2f6b5a;--kip-btn-hover:#3a7d6a;--kip-btn-active:#285c4d;
   --kip-accent-soft:#1d3a31;--kip-ring:#2f6b5a;
   --kip-danger:#f08a74;--kip-danger-btn:#b23b26;--kip-danger-btn-hover:#c4452e;--kip-danger-btn-active:#9a3220;--kip-danger-soft:#3a211b;
-  --kip-wash:#232a26;--kip-head:#1f2522;--kip-input-line:#3a433e;
+  --kip-wash:#232a26;--kip-head:#1f2522;--kip-input-line:#6e7872;
   --kip-warn-bg:#3a2e14;--kip-warn-text:#e8c270;
   --kip-chip-bg:#242b27;--kip-chip-text:#b4bdb7;
-  --kip-btn-line:#3a433e;
+  --kip-btn-line:#6e7872;
   --kip-code-bg:#0c1411}}
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -149,7 +149,7 @@ h1{margin:0;font-family:var(--kip-serif);font-weight:400;font-size:44px;line-hei
 .kip-card-new{padding:9px 14px;border:1px solid var(--kip-line);color:var(--kip-accent);font-size:14px;font-weight:500}
 .kip-card-new:hover{background:var(--kip-accent-soft);border-color:var(--kip-ring);color:var(--kip-accent)}
 @media (max-width:799px){
-  .kip-cards{grid-template-columns:1fr;gap:0;background:var(--kip-panel);border:1px solid var(--kip-line)}
+  .kip-cards{grid-template-columns:minmax(0,1fr);gap:0;background:var(--kip-panel);border:1px solid var(--kip-line)}
   .kip-card{border:0;border-top:1px solid var(--kip-line-soft);padding:0;flex-direction:row;align-items:stretch}
   .kip-card:first-child{border-top:0}
   .kip-card-top{flex:1;min-height:60px;padding:16px 18px;align-items:center}
@@ -201,12 +201,13 @@ tbody tr:last-child td{border-bottom:0}
 .kip-label{font-size:14px;font-weight:600}
 .kip-required{font-weight:400;color:var(--kip-danger)}
 .kip-help{font-size:13px;color:var(--kip-faint);line-height:1.5}
+::placeholder{color:var(--kip-faint);opacity:1} /* the engine default is a fixed grey that fails AA on the dark panel */
 input[type=text],input[type=password],input[type=number],select,textarea{width:100%;padding:11px 14px;border:1px solid var(--kip-input-line);border-radius:0;background:var(--kip-panel);color:var(--kip-text);font:inherit;font-size:15px}
 @media (max-width:799px){input[type=text],input[type=password],input[type=number],select,textarea{font-size:16px}}
-input:focus,select:focus,textarea:focus{outline:none;border-color:var(--kip-accent);box-shadow:0 0 0 3px var(--kip-ring)}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--kip-accent);outline-offset:1px;border-color:var(--kip-accent)} /* the outline stays on: a soft ring alone is below 3:1, and a checkbox has no border to recolor */
 textarea{min-height:8rem}
 .kip-check{display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border:1px solid var(--kip-line);background:var(--kip-head);cursor:pointer}
-.kip-check input{width:20px;height:20px;margin:1px 0 0;accent-color:var(--kip-btn);flex:none}
+.kip-check input{width:20px;height:20px;margin:1px 0 0;accent-color:var(--kip-accent);flex:none} /* accent, not the button fill: the fill is under 3:1 on the dark panel */
 .kip-check-body{display:flex;flex-direction:column;gap:4px}
 .kip-formbar{display:flex;align-items:center;gap:12px;padding-top:8px;border-top:1px solid var(--kip-line-soft);margin-top:4px}
 .kip-submit{padding:11px 22px;border:0;border-radius:0;background:var(--kip-btn);color:#fff;font:inherit;font-size:15px;font-weight:500;cursor:pointer}
@@ -265,7 +266,7 @@ textarea{min-height:8rem}
 .kip-filters-form label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600}
 .kip-filters-form select,.kip-filters-form input[type=text],.kip-filters-form input[type=number]{width:auto;min-width:110px;padding:9px 12px;font-weight:400;font-size:14px}
 .kip-filters-check{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;font-size:14px;font-weight:400 !important;cursor:pointer}
-.kip-filters-check input{width:18px;height:18px;margin:0;accent-color:var(--kip-btn)}
+.kip-filters-check input{width:18px;height:18px;margin:0;accent-color:var(--kip-accent)}
 .kip-filters-actions{display:flex;gap:6px}
 .kip-filters-actions button{padding:10px 18px;border:0;border-radius:0;background:var(--kip-btn);color:#fff;font:inherit;font-size:14px;font-weight:500;cursor:pointer}
 .kip-filters-actions button:hover{background:var(--kip-btn-hover)}
@@ -289,17 +290,27 @@ textarea{min-height:8rem}
 
 /* tables become cards below 800px: the markup stays a real table */
 @media (max-width:799px){
-  .kip-tablewrap{background:transparent;border:0;overflow:visible}
+  .kip-tablewrap{background:transparent;border:0;overflow-x:auto} /* a row that is still too wide scrolls inside its own container, never the page */
   .kip-tablewrap table,.kip-tablewrap tbody,.kip-tablewrap tr,.kip-tablewrap td{display:block}
   .kip-tablewrap thead{display:none}
   .kip-tablewrap tr{background:var(--kip-panel);border:1px solid var(--kip-line);margin-bottom:12px}
   .kip-tablewrap tr:last-child{margin-bottom:0}
-  .kip-tablewrap td{display:flex;justify-content:space-between;gap:16px;max-width:none;padding:10px 14px;border-bottom:1px solid var(--kip-line-soft);white-space:normal;overflow:visible}
+  .kip-tablewrap td{display:flex;justify-content:space-between;gap:16px;max-width:none;padding:10px 14px;border-bottom:1px solid var(--kip-line-soft);white-space:normal;overflow:visible;overflow-wrap:anywhere;min-width:0}
   .kip-tablewrap td:last-child{border-bottom:0}
   .kip-tablewrap td::before{content:attr(data-label);flex:none;padding-top:2px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--kip-faint)}
   .kip-tablewrap td:not([data-label])::before{content:none}
   .kip-tablewrap td.kip-rowactions{justify-content:stretch;gap:0;padding:0}
   .kip-tablewrap td.kip-rowactions a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px} /* full-width tap halves, mock M2 */
+}
+
+/* phone touch targets: every form control, button, and standalone link is at least 44px tall */
+@media (max-width:799px){
+  .kip-brand{min-height:44px;align-items:center}
+  .kip-card-name{display:block;line-height:44px;min-width:44px}
+  input[type=text],input[type=password],input[type=number],select,
+  .kip-filters-form select,.kip-filters-form input[type=text],.kip-filters-form input[type=number]{min-height:44px}
+  .kip-btn-ghost,.kip-btn-solid,.kip-text-link,.kip-tab,.kip-cancel,.kip-submit,.kip-filters-actions button,.kip-filters-actions a{display:inline-flex;align-items:center;min-height:44px}
+  .kip-crumb a{display:inline-flex;align-items:center;min-height:44px}
 }
   </style>
 </head>
