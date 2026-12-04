@@ -20,6 +20,9 @@ use Kip\View;
 final class AdminController
 {
     private const PER_PAGE = 50;
+    /** The mail preview reads at most this much from the end of the log file. */
+    private const MAIL_TAIL_BYTES = 1048576;
+    private const MAIL_SHOWN = 50;
     private const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
     private View $view;
     private Schema $schema;
@@ -86,6 +89,7 @@ final class AdminController
             'activeTable' => $data['table'] ?? null,
             'inspect' => $data['inspect'] ?? '',
             'perPage' => self::PER_PAGE,
+            'mailPreview' => $this->mailLogPath() !== null,
         ]);
     }
 
@@ -387,6 +391,96 @@ final class AdminController
             ],
             'inspect' => 'logs',
         ]);
+    }
+
+    /**
+     * Dev-only preview of the log mail transport: the newest messages in
+     * mail.log, links clickable. The log holds live reset tokens, so the page
+     * exists only when env is 'dev' AND the transport is 'log'. The file path
+     * comes from config alone; nothing in the request can choose it.
+     */
+    #[Auth]
+    public function mail(): Response|string
+    {
+        if ($r = $this->deny()) return $r;
+        $path = $this->mailLogPath();
+        if ($path === null) {
+            return new Response("The mail preview needs env 'dev' and mail.transport 'log' with a log_path: see the admin guide chapter.", 404);
+        }
+        return $this->render('mail', ['inspect' => 'mail', 'messages' => self::readMailLog($path), 'logPath' => $path]);
+    }
+
+    /** The configured log path when the preview is allowed, else null. Config only: no query, no request input. */
+    private function mailLogPath(): ?string
+    {
+        $mail = $this->app->config('mail');
+        if ($this->app->config('env') !== 'dev' || !is_array($mail) || ($mail['transport'] ?? 'log') !== 'log') {
+            return null;
+        }
+        $path = $mail['log_path'] ?? null;
+        return is_string($path) && $path !== '' ? $path : null;
+    }
+
+    /**
+     * Parse the tail of a log-transport file into messages, newest first.
+     * Mailer::toLog() writes headers, a blank line, the body, then a line of
+     * four dashes. Reading starts at most MAIL_TAIL_BYTES from the end; a
+     * message cut by that start is dropped rather than shown half.
+     *
+     * @return list<array{to: string, subject: string, date: string, parts: list<array{0: string, 1: bool}>}>
+     */
+    private static function readMailLog(string $path): array
+    {
+        $size = is_file($path) ? (int) filesize($path) : 0;
+        if ($size === 0) return [];
+        $fh = fopen($path, 'rb');
+        if ($fh === false) return [];
+        $start = max(0, $size - self::MAIL_TAIL_BYTES);
+        fseek($fh, $start);
+        $raw = (string) stream_get_contents($fh);
+        fclose($fh);
+        $chunks = explode("\r\n----\r\n", $raw);
+        array_pop($chunks); // text after the last separator: empty, or a write in progress
+        if ($start > 0) array_shift($chunks); // began mid-message
+        $messages = [];
+        foreach (array_reverse(array_slice($chunks, -self::MAIL_SHOWN)) as $chunk) {
+            [$head, $body] = array_pad(explode("\r\n\r\n", $chunk, 2), 2, '');
+            $headers = [];
+            foreach (explode("\r\n", $head) as $line) {
+                [$name, $value] = array_pad(explode(': ', $line, 2), 2, '');
+                $headers[strtolower($name)] = $value;
+            }
+            $messages[] = [
+                'to' => $headers['to'] ?? '',
+                'subject' => $headers['subject'] ?? '',
+                'date' => $headers['date'] ?? '',
+                'parts' => self::linkParts($body),
+            ];
+        }
+        return $messages;
+    }
+
+    /**
+     * Split text into [segment, isLink] pairs; only http(s) URLs are links.
+     * The view escapes every segment and every href, so a link can never
+     * carry markup or a script scheme.
+     *
+     * @return list<array{0: string, 1: bool}>
+     */
+    private static function linkParts(string $text): array
+    {
+        $parts = [];
+        $at = 0;
+        // The last character may not be sentence punctuation, so "(see https://x/y)." links https://x/y.
+        if (preg_match_all('~https?://[^\s<>"\']*[^\s<>"\'.,;:!?)\]]~', $text, $m, PREG_OFFSET_CAPTURE) > 0) {
+            foreach ($m[0] as [$url, $offset]) {
+                if ($offset > $at) $parts[] = [substr($text, $at, $offset - $at), false];
+                $parts[] = [$url, true];
+                $at = $offset + strlen($url);
+            }
+        }
+        if ($at < strlen($text)) $parts[] = [substr($text, $at), false];
+        return $parts;
     }
 
     /**
