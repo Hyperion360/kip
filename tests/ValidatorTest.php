@@ -148,10 +148,59 @@ final class ValidatorTest extends TestCase
         Validator::check([], ['x' => $rules]);
     }
 
-    public function test_booleans_and_numbers_are_read_as_text(): void
+    public function test_json_int_passes_an_int_field(): void
     {
-        $form = Validator::check(['age' => 40, 'title' => true], self::RULES);
-        $this->assertSame(['title' => '1', 'email' => null, 'age' => 40, 'role' => null], $form->values());
+        $form = Validator::check(['title' => 'x', 'age' => 40], self::RULES);
+        $this->assertSame(40, $form->values()['age']);
+    }
+
+    public function test_json_bool_and_float_are_rejected_not_cast(): void // threat model: JSON scalars bypassing rules
+    {
+        $form = Validator::check(['age' => 5.0, 'title' => true, 'email' => 1e3], self::RULES);
+        $this->assertSame('Age must be a single value.', $form->error('age'));
+        $this->assertSame('Title must be a single value.', $form->error('title'));
+        $this->assertSame('Email must be a single value.', $form->error('email'));
+    }
+
+    public function test_json_false_on_an_optional_field_is_an_error_not_null(): void
+    {
+        $form = Validator::check(['title' => 'x', 'email' => false], self::RULES);
+        $this->assertFalse($form->passed());
+        $this->assertSame('Email must be a single value.', $form->error('email'));
+    }
+
+    public function test_in_rejects_items_with_stray_whitespace_or_empty_items(): void
+    {
+        foreach (['in:a, b', 'in:a ,b', 'in:a,,b', 'in:a,'] as $rule) {
+            try {
+                Validator::check([], ['f' => [$rule]]);
+                $this->fail("{$rule} should throw");
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function test_min_greater_than_max_throws(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        Validator::check([], ['f' => ['min:5', 'max:3']]);
+    }
+
+    public function test_numeric_field_names_work(): void
+    {
+        $form = Validator::check(['1' => 'hi'], ['1' => ['required']]);
+        $this->assertTrue($form->passed());
+        $this->assertSame('hi', $form->values()['1']);
+        $this->assertSame('1 is required.', Validator::check([], ['1' => ['required']])->error('1'));
+    }
+
+    public function test_in_on_an_int_field_compares_the_number(): void
+    {
+        $form = Validator::check(['n' => '+5'], ['n' => ['int', 'in:5,6']]);
+        $this->assertTrue($form->passed());
+        $this->assertSame(5, $form->values()['n']);
+        $this->assertSame('N must be one of: 5, 6.', Validator::check(['n' => '7'], ['n' => ['int', 'in:5,6']])->error('n'));
     }
 
     public function test_errors_lists_only_the_failed_fields_and_error_is_null_for_a_passing_one(): void

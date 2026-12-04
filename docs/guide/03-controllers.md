@@ -123,8 +123,9 @@ post title; `AuthController::attempt()` uses `postStr()` for the password.
 
 ## Validating form input
 
-Declare the fields an action accepts and their rules (this example is illustrative; the blog's own `store()` reads fields with `str()`). On failure,
-re-render the form with the errors and status 422; on success, save
+Declare the fields an action accepts and their rules (this example is
+illustrative; the blog's own `store()` reads fields with `str()`). On
+failure, re-render the form with the errors and status 422; on success, save
 `values()`, which holds only the declared fields:
 
 ```php
@@ -150,16 +151,22 @@ public function store(): Response
 }
 ```
 
+The form view reads `errors` and `old` in place of `post`.
+
 The rules are `required`, `int`, `email`, `min:N`, `max:N`, and
 `in:a,b,c`. Every value is trimmed; an empty optional field becomes `null`
 and skips its other rules; an `int` field arrives as an integer. `min` and
-`max` count characters for text and compare the number for `int` fields.
-An `int` field accepts an optional sign and digits only: `007`, `1e3`,
-and `5.0` fail. `email` follows PHP's `FILTER_VALIDATE_EMAIL`, which
+`max` count characters for text and compare the number for `int` fields;
+N is a whole number, zero or more, and `min` may not exceed `max`.
+An `int` field accepts a whole number with no leading zeros, within PHP's
+integer range: `007`, `1e3`, and `5.0` fail. Items in `in:a,b,c` may not
+have spaces around them. Input must be text or a whole number: a JSON
+boolean or decimal is rejected with "must be a single value". `email` follows PHP's `FILTER_VALIDATE_EMAIL`, which
 refuses non-ASCII addresses.
-Each field gets one message, from the first rule it fails, such as
-"Title is required." Pass a third argument to rename a field in messages:
-`['email_address' => 'Your email']`.
+Each field gets one message, from the first check it fails, in the order
+required, int, email, min, max, in, such as "Title is required." Pass a third argument to rename a field in messages:
+`['email_address' => 'Your email']`. Branch on the keys of `errors()`,
+not on the message text, which may change.
 
 A field the client sends but you did not declare never reaches
 `values()`, so a form cannot set a column you did not list. Calling

@@ -13,7 +13,7 @@ namespace Kip;
  *
  * Rules: required, int, email, min:N, max:N, in:a,b,c. min and max count
  * characters for text and compare the number for int fields. One error per
- * field: the first rule that fails. No rule touches the database.
+ * field: the first check that fails. No rule touches the database.
  */
 final class Validator
 {
@@ -41,11 +41,14 @@ final class Validator
         $errors = [];
         $values = [];
         $old = [];
-        foreach ($rules as $field => $fieldRules) {
+        foreach ($rules as $key => $fieldRules) {
+            $field = (string) $key; // a numeric name such as '1' arrives as an int key
             $parsed = self::parse($field, $fieldRules);
             $label = $labels[$field] ?? ucfirst(str_replace('_', ' ', $field));
             $raw = $input[$field] ?? null;
-            if ($raw !== null && !is_scalar($raw)) {
+            // Only text and whole numbers are real form input. A JSON bool or
+            // float would cast to "1", "" or "1000" and slip past the rules.
+            if ($raw !== null && !is_string($raw) && !is_int($raw)) {
                 $old[$field] = '';
                 $errors[$field] = "{$label} must be a single value.";
                 continue;
@@ -127,7 +130,17 @@ final class Validator
             if (isset($parsed[$name])) {
                 throw new \InvalidArgumentException("Rule '{$name}' appears twice on field '{$field}'.");
             }
+            if ($name === 'in') {
+                foreach (explode(',', $param) as $item) {
+                    if ($item === '' || $item !== trim($item)) {
+                        throw new \InvalidArgumentException("Rule '{$rule}' on field '{$field}' has an empty item or an item with leading or trailing spaces; write in:a,b,c.");
+                    }
+                }
+            }
             $parsed[$name] = $param ?? '';
+        }
+        if (isset($parsed['min'], $parsed['max']) && (int) $parsed['min'] > (int) $parsed['max']) {
+            throw new \InvalidArgumentException("Field '{$field}' has min:{$parsed['min']} greater than max:{$parsed['max']}.");
         }
         return $parsed;
     }
@@ -142,7 +155,15 @@ final class Validator
         if (isset($rules['email']) && filter_var($text, FILTER_VALIDATE_EMAIL) === false) {
             return "{$label} must be an email address.";
         }
-        $size = $isInt ? (int) $text : (int) preg_match_all('/./su', $text);
+        if ($isInt) {
+            $size = (int) $text;
+        } else {
+            $chars = preg_match_all('/./su', $text);
+            if ($chars === false) {
+                return "{$label} must be valid text."; // PCRE gave up (backtrack or JIT limit); refuse rather than count 0
+            }
+            $size = $chars;
+        }
         if (isset($rules['min']) && $size < (int) $rules['min']) {
             return "{$label} must be at least " . self::count((int) $rules['min'], $isInt) . '.';
         }
@@ -151,7 +172,8 @@ final class Validator
         }
         if (isset($rules['in'])) {
             $allowed = explode(',', $rules['in']);
-            if (!in_array($text, $allowed, true)) {
+            $candidate = $isInt ? (string) (int) $text : $text; // "+5" matches in:5
+            if (!in_array($candidate, $allowed, true)) {
                 return "{$label} must be one of: " . implode(', ', $allowed) . '.';
             }
         }
