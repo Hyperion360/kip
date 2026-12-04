@@ -588,3 +588,30 @@ at the proxy or in your app once HTTPS works end to end (see
 Set `KIP_ENV=dev` only on your own machine; never in a deployed
 environment. `bin/kip serve` sets it for you automatically for local
 development.
+
+## Keeping secrets out of logs and dumps
+
+Wrap a password, token, or API key in `Kip\Secret` as soon as it enters
+your code, and unwrap it only where it is used:
+
+```php
+use Kip\Secret;
+
+$password = new Secret($this->request->postStr('password'));
+$apiKey = new Secret((string) getenv('PAYMENTS_API_KEY'));
+
+password_verify($password->reveal(), $row['password_hash']);
+```
+
+A `Secret` prints as `[redacted]` in `var_dump()` and `print_r()`, appears as
+`Object(Kip\Secret)` in a stack trace, and throws if anything tries to
+JSON-encode or serialize it. Cloning one is an error. Putting one in a string
+(`"key: {$apiKey}"`) is a PHP error, so a log line cannot pick it up by
+accident. Every use of the plaintext goes through `reveal()`, which makes the
+uses easy to find with a search. It guards against accidents, not against
+code that sets out to read it.
+
+Compare with `hash_equals($expected, $secret->reveal())`, never `==`. Two
+different `Secret` objects are never equal under `==`, even with the same
+value. An unset environment variable becomes an empty string, so check
+`getenv()` returned a value before you wrap it.
