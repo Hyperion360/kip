@@ -256,6 +256,17 @@ living through job failures (each failure prints
 `kip: job #<id> (<class>) failed: <error>` on STDERR, then the worker
 moves on to the next job).
 
+A job queued with retries (`maxAttempts` above 1) that throws is not
+failed yet: the worker puts it back with a later run time and prints, on
+STDERR,
+
+```
+kip: job #15 (App\Jobs\SyncFeed) failed, attempt 1 of 3, retrying at 2026-12-02T10:00:30Z: RuntimeException: timeout
+```
+
+`--once` exits 1 for that run. Retry times are UTC. The final attempt
+prints the plain `failed:` line instead.
+
 ```
 $ php bin/kip queue:work --once
 Job #14 App\Jobs\SendMail: done
@@ -280,11 +291,11 @@ territory. Three properties belong here, on the operations side:
   transaction rolls back with it: a queued mail dies with the request
   that failed, it does not outlive it. Workers see the row only once the
   outermost transaction commits.
-- **Failed rows are the report.** Nothing retries a failed job in this
-  version; the row keeps the error text and stays visible
+- **Failed rows are the report.** A job retries only when it was queued
+  with `maxAttempts` above 1; otherwise nothing retries it. Once its
+  attempts run out, the row keeps the error text and stays visible
   (`SELECT * FROM jobs WHERE status = 'failed'`). Read it, fix the
-  cause, then delete the row or re-enqueue deliberately. A later version
-  may add retry with backoff.
+  cause, then delete the row or re-enqueue deliberately.
 - **Two workers cannot take one job.** The claim is an UPDATE that
   rechecks `status = 'pending'`, so when two workers race, the loser's
   UPDATE matches nothing and it re-reads the queue. Pointing several

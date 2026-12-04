@@ -7,6 +7,11 @@ return new class extends Kip\Migrations\Migration {
         // stays a true FIFO even after old rows are deleted. payload is
         // nullable on purpose: a done job's payload is cleared, and the NOT NULL
         // would turn every successful acknowledgment into a constraint failure.
+        // run_at, attempts, and max_attempts carry delayed jobs and opt-in
+        // retries. run_at is UTC ('2026-12-02T10:00:00Z') so string order is
+        // time order; NULL means "run as soon as claimed". max_attempts
+        // defaults to 1, the one-shot behavior. Apps created before these
+        // columns existed keep working: Kip\Jobs detects them.
         $db->query("CREATE TABLE jobs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             job_class TEXT NOT NULL,
@@ -14,7 +19,10 @@ return new class extends Kip\Migrations\Migration {
             status TEXT NOT NULL DEFAULT 'pending',
             error TEXT,
             created_at TEXT NOT NULL,
-            ran_at TEXT
+            ran_at TEXT,
+            run_at TEXT,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            max_attempts INTEGER NOT NULL DEFAULT 1
         )");
         // The claim reads WHERE status = 'pending' ORDER BY id LIMIT 1; the
         // index leads on exactly that pair.

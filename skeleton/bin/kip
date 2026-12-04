@@ -219,6 +219,11 @@ try {
             if ($row['status'] === 'failed') {
                 fwrite(STDERR, sprintf('kip: job #%d (%s) failed: %s' . \PHP_EOL, $row['id'], $row['job_class'], $row['error']));
                 if ($once) exit(1);
+            } elseif ($row['status'] === 'pending') {
+                // Rescheduled: this attempt failed, a later one is queued.
+                fwrite(STDERR, sprintf('kip: job #%d (%s) failed, attempt %d of %d, retrying at %s: %s' . \PHP_EOL,
+                    $row['id'], $row['job_class'], $row['attempts'], $row['max_attempts'], $row['run_at'], $row['error']));
+                if ($once) exit(1);
             } else {
                 echo sprintf("Job #%d %s: done\n", $row['id'], $row['job_class']);
                 if ($once) exit(0);

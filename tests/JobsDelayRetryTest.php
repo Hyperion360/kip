@@ -1,0 +1,279 @@
+<?php // tests/JobsDelayRetryTest.php
+namespace Kip\Tests;
+
+use Kip\Database;
+use Kip\Jobs;
+use Kip\Migrations\Migrator;
+use PHPUnit\Framework\TestCase;
+
+/** Delayed jobs and opt-in retries, on the schema the real skeleton migrations build. */
+final class JobsDelayRetryTest extends TestCase
+{
+    private Database $db;
+    private Jobs $jobs;
+
+    protected function setUp(): void
+    {
+        $this->db = new Database('sqlite::memory:');
+        (new Migrator($this->db, dirname(__DIR__) . '/skeleton/app/migrations'))->migrate();
+        $this->jobs = new Jobs($this->db);
+    }
+
+    /** Move a row's run_at into the past, standing in for the clock passing. */
+    private function makeDue(int $id): void
+    {
+        $this->db->query('UPDATE jobs SET run_at = ? WHERE id = ?', [gmdate('Y-m-d\TH:i:s\Z', time() - 1), $id]);
+    }
+
+    public function test_plain_enqueue_keeps_today_exact_insert(): void
+    {
+        $sql = [];
+        $this->db->onQuery(function (string $s) use (&$sql): void { $sql[] = $s; });
+        $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, []);
+        $this->assertSame(['INSERT INTO jobs (job_class, payload, status, created_at) VALUES (?, ?, ?, ?)'], $sql);
+    }
+
+    public function test_a_delayed_job_waits_until_its_time(): void
+    {
+        $id = $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 3600);
+        $this->assertNull($this->jobs->runNext());
+        $this->makeDue($id);
+        $this->assertSame('done', $this->jobs->runNext()['status']);
+    }
+
+    public function test_run_at_is_stored_in_utc(): void
+    {
+        $id = $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 60);
+        $runAt = (string) $this->db->one('SELECT run_at FROM jobs WHERE id = ?', [$id])['run_at'];
+        $this->assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $runAt);
+        $this->assertEqualsWithDelta(time() + 60, strtotime($runAt), 2);
+    }
+
+    public function test_a_delayed_job_does_not_block_a_due_one_behind_it(): void
+    {
+        $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 3600);
+        $due = $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, []);
+        $this->assertSame($due, (int) $this->jobs->runNext()['id']);
+    }
+
+    public function test_a_failing_job_with_retries_goes_back_to_pending_with_backoff(): void
+    {
+        $id = $this->jobs->enqueue(Fixtures\Jobs\FailingJob::class, ['k' => 'v'], maxAttempts: 3);
+        $row = $this->jobs->runNext();
+        $this->assertSame('pending', $row['status']);
+        $this->assertSame(1, (int) $row['attempts']);
+        $this->assertStringContainsString('fails on purpose', (string) $row['error']);
+        $this->assertSame('{"k":"v"}', $row['payload']); // kept for the next attempt
+        $this->assertEqualsWithDelta(time() + 30, strtotime((string) $row['run_at']), 2);
+        $this->assertNull($this->jobs->runNext()); // not due yet
+
+        $this->makeDue($id);
+        $row = $this->jobs->runNext();
+        $this->assertSame(2, (int) $row['attempts']);
+        $this->assertEqualsWithDelta(time() + 60, strtotime((string) $row['run_at']), 2); // doubled
+    }
+
+    public function test_the_last_attempt_fails_terminally(): void
+    {
+        $id = $this->jobs->enqueue(Fixtures\Jobs\FailingJob::class, [], maxAttempts: 2);
+        $this->jobs->runNext();
+        $this->makeDue($id);
+        $row = $this->jobs->runNext();
+        $this->assertSame('failed', $row['status']);
+        $this->assertSame(2, (int) $row['attempts']);
+        $this->assertNull($this->jobs->runNext());
+    }
+
+    public function test_backoff_caps_at_one_hour(): void
+    {
+        $id = $this->jobs->enqueue(Fixtures\Jobs\FailingJob::class, [], maxAttempts: 20);
+        $this->db->query('UPDATE jobs SET attempts = 12 WHERE id = ?', [$id]);
+        $row = $this->jobs->runNext();
+        $this->assertEqualsWithDelta(time() + 3600, strtotime((string) $row['run_at']), 2);
+    }
+
+    public function test_a_job_that_succeeds_on_retry_is_done_with_no_error(): void
+    {
+        $id = $this->jobs->enqueue(Fixtures\Jobs\FailsOnceJob::class, ['marker' => sys_get_temp_dir() . '/kip-fails-once-' . bin2hex(random_bytes(4))], maxAttempts: 2);
+        $this->assertSame('pending', $this->jobs->runNext()['status']);
+        $this->makeDue($id);
+        $row = $this->jobs->runNext();
+        $this->assertSame('done', $row['status']);
+        $this->assertNull($row['error']);
+        $this->assertNull($row['payload']);
+    }
+
+    /** @return array<string, array{0: int, 1: int}> */
+    public static function badOptions(): array
+    {
+        return ['negative delay' => [-1, 1], 'zero attempts' => [0, 0]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('badOptions')]
+    public function test_nonsense_options_are_rejected(int $delay, int $attempts): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: $delay, maxAttempts: $attempts);
+    }
+
+    public function test_a_row_due_exactly_now_is_claimed(): void
+    {
+        $id = $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 60);
+        $this->db->query('UPDATE jobs SET run_at = ? WHERE id = ?', [gmdate('Y-m-d\TH:i:s\Z'), $id]);
+        $this->assertNotNull($this->jobs->claim()); // run_at <= now, inclusive
+    }
+
+    public function test_delay_and_retries_combine(): void
+    {
+        $id = $this->jobs->enqueue(Fixtures\Jobs\FailingJob::class, [], delaySeconds: 60, maxAttempts: 2);
+        $this->assertNull($this->jobs->runNext()); // delayed
+        $this->makeDue($id);
+        $this->assertSame('pending', $this->jobs->runNext()['status']); // first failure retries
+        $this->makeDue($id);
+        $this->assertSame('failed', $this->jobs->runNext()['status']);
+    }
+
+    public function test_two_workers_never_run_a_retried_row_twice(): void
+    {
+        $file = sys_get_temp_dir() . '/kip-jobs-retry-' . bin2hex(random_bytes(6)) . '.sqlite';
+        try {
+            $a = new Database('sqlite:' . $file);
+            (new Migrator($a, dirname(__DIR__) . '/skeleton/app/migrations'))->migrate();
+            $b = new Database('sqlite:' . $file);
+            $id = (new Jobs($a))->enqueue(Fixtures\Jobs\FailingJob::class, [], maxAttempts: 2);
+            $this->assertSame('pending', (new Jobs($a))->runNext()['status']);
+            $a->query('UPDATE jobs SET run_at = ? WHERE id = ?', [gmdate('Y-m-d\TH:i:s\Z', time() - 1), $id]);
+            // Sequential claims on two handles: the second finds the row already running.
+            $first = (new Jobs($a))->claim();
+            $second = (new Jobs($b))->claim();
+            $this->assertNotNull($first);
+            $this->assertNull($second);
+            $this->assertSame(2, (int) ($a->one('SELECT attempts FROM jobs WHERE id = ?', [$id])['attempts'] ?? 0));
+        } finally {
+            foreach ([$file, "{$file}-wal", "{$file}-shm"] as $f) { if (is_file($f)) unlink($f); }
+        }
+    }
+
+    public function test_a_claim_does_not_run_a_row_rescheduled_after_it_was_read(): void
+    {
+        $file = sys_get_temp_dir() . '/kip-jobs-aba-' . bin2hex(random_bytes(6)) . '.sqlite';
+        try {
+            $a = new Database('sqlite:' . $file);
+            (new Migrator($a, dirname(__DIR__) . '/skeleton/app/migrations'))->migrate();
+            $b = new Database('sqlite:' . $file);
+            $id = (new Jobs($a))->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 60);
+            $this->makeDueOn($a, $id);
+            // Worker B has read the due row; before its claim UPDATE runs, worker A
+            // claims it, fails it, and reschedules it (pending again, run_at in the future).
+            $fired = false;
+            $b->onQuery(function (string $sql) use (&$fired, $a, $id): void {
+                if (!$fired && str_starts_with($sql, 'UPDATE jobs SET status')) {
+                    $fired = true;
+                    $a->query('UPDATE jobs SET run_at = ? WHERE id = ?', [gmdate('Y-m-d\TH:i:s\Z', time() + 30), $id]);
+                }
+            });
+            $this->assertNull((new Jobs($b))->claim());
+            $this->assertTrue($fired);
+            $this->assertSame(0, (int) $a->one('SELECT attempts FROM jobs WHERE id = ?', [$id])['attempts']);
+        } finally {
+            foreach ([$file, "{$file}-wal", "{$file}-shm"] as $f) { if (is_file($f)) unlink($f); }
+        }
+    }
+
+    public function test_a_stalled_claim_cannot_take_a_row_another_worker_already_retried(): void
+    {
+        $file = sys_get_temp_dir() . '/kip-jobs-stale-' . bin2hex(random_bytes(6)) . '.sqlite';
+        try {
+            $a = new Database('sqlite:' . $file);
+            (new Migrator($a, dirname(__DIR__) . '/skeleton/app/migrations'))->migrate();
+            $b = new Database('sqlite:' . $file);
+            $jobsA = new Jobs($a);
+            $jobsB = new Jobs($b);
+            $id = $jobsA->enqueue(Fixtures\Jobs\FailingJob::class, [], maxAttempts: 2);
+            // Worker A has read the row at attempts=0. Before its claim UPDATE runs, worker B
+            // claims it, fails it, and reschedules it (attempts=1); A then stalls past the backoff.
+            $fired = false;
+            $a->onQuery(function (string $sql) use (&$fired, $jobsB, $b, $id): void {
+                if (!$fired && str_starts_with($sql, 'UPDATE jobs SET status')) {
+                    $fired = true;
+                    $this->assertSame('pending', $jobsB->runNext()['status']);
+                    $this->makeDueOn($b, $id);
+                }
+            });
+            $row = $jobsA->runNext();
+            $this->assertTrue($fired);
+            // A lost the stale claim, re-read attempts=1, claimed attempt 2 of 2, and failed terminally.
+            $this->assertSame('failed', $row['status']);
+            $this->assertSame(2, (int) $row['attempts']);
+            $this->assertSame(2, (int) $a->one('SELECT attempts FROM jobs WHERE id = ?', [$id])['attempts']);
+        } finally {
+            foreach ([$file, "{$file}-wal", "{$file}-shm"] as $f) { if (is_file($f)) unlink($f); }
+        }
+    }
+
+    public function test_a_transient_probe_error_is_not_cached_as_a_legacy_schema(): void
+    {
+        $jobs = new Jobs($this->db);
+        $fail = true;
+        $this->db->onQuery(function (string $sql) use (&$fail): void {
+            if ($fail && str_contains($sql, 'max_attempts FROM jobs WHERE id = 0')) {
+                throw new \PDOException('database is locked');
+            }
+        });
+        try {
+            $jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 60);
+            $this->fail('the transient error should surface');
+        } catch (\PDOException $e) {
+            $this->assertStringContainsString('locked', $e->getMessage());
+        }
+        $fail = false;
+        // The next call probes again and finds the columns: scheduling is on, not legacy.
+        $id = $jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 60);
+        $this->assertNotNull($this->db->one('SELECT run_at FROM jobs WHERE id = ?', [$id])['run_at']);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function missingColumnStates(): array
+    {
+        return ['PostgreSQL' => ['42703'], 'MySQL' => ['42S22']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('missingColumnStates')]
+    public function test_a_missing_column_sqlstate_from_another_driver_means_legacy(string $state): void
+    {
+        $this->db->onQuery(static function (string $sql) use ($state): void {
+            if (str_contains($sql, 'max_attempts FROM jobs WHERE id = 0')) {
+                $e = new \PDOException('column "run_at" does not exist');
+                $e->errorInfo = [$state, 7, 'column "run_at" does not exist'];
+                throw $e;
+            }
+        });
+        $this->expectException(\LogicException::class);
+        (new Jobs($this->db))->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 60);
+    }
+
+    public function test_a_recognised_legacy_schema_is_cached_so_the_probe_runs_once(): void
+    {
+        $probes = 0;
+        $this->db->onQuery(static function (string $sql) use (&$probes): void {
+            if (str_contains($sql, 'max_attempts FROM jobs WHERE id = 0')) {
+                $probes++;
+                throw new \PDOException('no such column: run_at');
+            }
+        });
+        $jobs = new Jobs($this->db);
+        for ($i = 0; $i < 2; $i++) {
+            try {
+                $jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 60);
+                $this->fail('a legacy schema should refuse a delay');
+            } catch (\LogicException) {
+            }
+        }
+        $this->assertSame(1, $probes);
+    }
+
+    private function makeDueOn(Database $db, int $id): void
+    {
+        $db->query('UPDATE jobs SET run_at = ? WHERE id = ?', [gmdate('Y-m-d\TH:i:s\Z', time() - 1), $id]);
+    }
+}
