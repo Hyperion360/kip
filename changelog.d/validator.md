@@ -1,0 +1,1 @@
+Added: Kip\Validator checks declared form fields against required, int, email, min, max, and in rules, returns one plain-English error per field for a 422 re-render, and returns only the declared fields as clean values

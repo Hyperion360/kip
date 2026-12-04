@@ -121,6 +121,53 @@ anything sensitive (credentials, the CSRF `_token`) so a value can never
 be smuggled in via the URL. `PostsController::store()` uses `str()` for the
 post title; `AuthController::attempt()` uses `postStr()` for the password.
 
+## Validating form input
+
+Declare the fields an action accepts and their rules (this example is illustrative; the blog's own `store()` reads fields with `str()`). On failure,
+re-render the form with the errors and status 422; on success, save
+`values()`, which holds only the declared fields:
+
+```php
+use Kip\Validator;
+
+#[Auth] #[Post]
+public function store(): Response
+{
+    $form = Validator::check($this->request->post, [
+        'title' => ['required', 'max:200'],
+        'body'  => ['required'],
+    ]);
+    if (!$form->passed()) {
+        return new Response($this->view->render('posts/edit', [
+            'errors' => $form->errors(),
+            'old' => $form->old(),
+            'csrf' => $this->session->csrfToken(),
+        ]), 422);
+    }
+    $v = $form->values();
+    $this->db->query('INSERT INTO posts (title, body, created_at) VALUES (?, ?, ?)', [$v['title'], $v['body'], date('c')]);
+    return Response::redirect('/posts/show/' . $this->db->lastInsertId());
+}
+```
+
+The rules are `required`, `int`, `email`, `min:N`, `max:N`, and
+`in:a,b,c`. Every value is trimmed; an empty optional field becomes `null`
+and skips its other rules; an `int` field arrives as an integer. `min` and
+`max` count characters for text and compare the number for `int` fields.
+An `int` field accepts an optional sign and digits only: `007`, `1e3`,
+and `5.0` fail. `email` follows PHP's `FILTER_VALIDATE_EMAIL`, which
+refuses non-ASCII addresses.
+Each field gets one message, from the first rule it fails, such as
+"Title is required." Pass a third argument to rename a field in messages:
+`['email_address' => 'Your email']`.
+
+A field the client sends but you did not declare never reaches
+`values()`, so a form cannot set a column you did not list. Calling
+`values()` after a failed check throws, so invalid input cannot be saved by
+accident. `old()` returns what the visitor typed, for re-filling the form:
+escape it with `$this->e()` like any other value. No rule queries the
+database; check uniqueness inside your own write.
+
 ## Feature folders
 
 The layered layout you have seen so far (controllers in `app/src/Controllers`,
