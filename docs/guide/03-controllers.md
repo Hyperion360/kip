@@ -177,7 +177,9 @@ A field the client sends but you did not declare never reaches
 `values()`, so a form cannot set a column you did not list. Calling
 `values()` after a failed check throws, so invalid input cannot be saved by
 accident. `old()` returns what the visitor typed, for re-filling the form:
-escape it with `$this->e()` like any other value. No rule queries the
+escape it with `$this->e()` like any other value. Leave password inputs
+empty when you re-render: `old()` holds every declared field, the password
+included, and filling it back puts the password in the page source. No rule queries the
 database; check uniqueness inside your own write.
 
 ## Feature folders
