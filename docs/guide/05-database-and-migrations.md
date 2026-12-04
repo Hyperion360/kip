@@ -55,6 +55,46 @@ transaction is open, never issuing a savepoint with no transaction to
 live in. In app code, prefer `transactionDepth()` over
 `PDO::inTransaction()` for the same reason.
 
+### Lists in a query
+
+Pass a list as one parameter and Kip expands it into one bound placeholder
+per item:
+
+```php
+$posts = $db->all('SELECT * FROM posts WHERE id IN (?)', [[3, 7, 9]]);
+// runs: SELECT * FROM posts WHERE id IN (?, ?, ?) with 3, 7, 9 bound
+
+$posts = $db->all('SELECT * FROM posts WHERE author_id IN (:ids)', ['ids' => $authorIds]);
+```
+
+Every item is bound, never pasted into the SQL. An empty list throws, since
+`IN ()` is a syntax error on MySQL and Postgres: return early when you have
+nothing to look up. Items must be strings, numbers, booleans, or null. A
+`?` or `:name` inside a quoted string or a comment is left alone; write
+quotes inside a literal by doubling them (`'it''s'`), since a
+backslash-escaped quote is not recognized. Without a list parameter, your
+SQL reaches the driver unchanged.
+
+The scanner that finds those literals and comments is deliberately small,
+and it only runs when a list parameter is present. It does not recognize
+PostgreSQL dollar-quoted strings (`$$...$$`) or escape strings (`E'...'`),
+MySQL backslash-escaped quotes or `#` comments, or nested block comments
+(the first `*/` ends the comment). It treats any `--` as a comment start,
+although MySQL requires a space after `--`. A `?` or `:name` inside one of
+those constructs is misread. In positional form the call usually throws a
+count error, from Kip or from the driver; a misread that happens to line up
+with the driver runs correctly, and no value is ever bound to the wrong
+placeholder. In named form the name is rewritten without an error: the
+bound values stay correct, but the literal or comment text changes. So keep list
+placeholders out of dollar-quoted strings, `E'...'` strings, backslash-escaped
+quotes, `#` comments, nested block comments, and `--` comments with no
+following space.
+
+Lists are not chunked, and each item is one bound parameter. PostgreSQL
+rejects more than 65535 parameters ("number of parameters must be between 0
+and 65535"), and SQLite 3.32+ allows 32766, so split a very long list
+yourself or load it into a temporary table.
+
 ## SQLite by default, MySQL/Postgres if you want them
 
 `Database`'s constructor takes a PDO DSN string directly:
