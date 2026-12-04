@@ -41,6 +41,16 @@ final class JobsLegacySchemaTest extends TestCase
         $this->assertSame('done', $row['status']);
     }
 
+    public function test_recover_stale_fails_a_dead_worker_row_on_the_old_schema(): void
+    {
+        $jobs = new Jobs($this->db);
+        $id = $jobs->enqueue(Fixtures\Jobs\NoopJob::class, []);
+        $jobs->claim();
+        $this->db->query('UPDATE jobs SET ran_at = ? WHERE id = ?', [date('c', time() - 600), $id]);
+        $this->assertSame(['requeued' => 0, 'failed' => 1], $jobs->recoverStale(300));
+        $this->assertSame('failed', $this->db->one('SELECT status FROM jobs WHERE id = ?', [$id])['status']);
+    }
+
     public function test_a_failure_is_terminal_on_the_old_schema(): void
     {
         $jobs = new Jobs($this->db);

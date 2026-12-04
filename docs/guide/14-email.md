@@ -179,8 +179,15 @@ STDERR for each rescheduled attempt and exits 1 in `--once` mode
 ([chapter 8](08-cli.md)). Retry only a job that is safe to run twice: a mail
 job that fails after the SMTP server accepted the message sends it again.
 Retries cover a job that throws. A worker killed mid-job (out of memory, a
-`kill -9`, a deploy) leaves its row `running`, and nothing retries it; find
-such rows by `status` and `ran_at` and set them back to `pending` by hand.
+`kill -9`, a deploy) leaves its row `running`, and nothing retries it on its
+own. `$jobs->recoverStale(900)` finds rows claimed more than 900 seconds
+ago: one with attempts left goes back to `pending`, due now, and every other
+one becomes `failed`, so a job queued without retries never runs twice. It
+returns the counts, as `['requeued' => 1, 'failed' => 0]`. Run it from a
+schedule with a threshold well above your longest job: a worker still busy
+past it loses the row, and its late result is refused with an error rather
+than recorded. `markDone()` and `markFailed()` likewise write only a row
+that is still `running`.
 Both arguments need three columns on `jobs`, which new apps have from their
 first migration. An app created earlier adds them with its own migration
 (`php bin/kip make:migration add_jobs_run_at_and_attempts`), then runs

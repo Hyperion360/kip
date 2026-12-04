@@ -196,33 +196,109 @@ final class Jobs
         }
         if ($failure !== null && isset($job['max_attempts']) && (int) $job['attempts'] < (int) $job['max_attempts']) {
             $this->reschedule($id, $failure, (int) $job['attempts']);
-        } elseif ($failure !== null) {
-            $this->markFailed($id, $failure);
         } else {
-            $this->markDone($id);
+            // Fence on the attempt this worker claimed: if the row was recovered
+            // as stale and claimed again meanwhile, this outcome is not its own.
+            $this->settle($id, $failure, isset($job['max_attempts']) ? (int) $job['attempts'] : null);
         }
         return $this->row($id);
     }
 
-    /** Record success. The payload is logically removed: a done row keeps what ran and when, not what it carried. */
+    /**
+     * Record success for a claimed (running) row. The payload is logically
+     * removed: a done row keeps what ran and when, not what it carried.
+     */
     public function markDone(int $id): void
     {
-        $stmt = $this->db->query('UPDATE jobs SET status = ?, payload = NULL, error = NULL WHERE id = ?', ['done', $id]);
-        if ($stmt->rowCount() !== 1) {
-            throw new \RuntimeException("job row {$id} vanished before its done update could record it");
+        $this->settle($id, null, null);
+    }
+
+    /**
+     * Record failure for a claimed (running) row, with the error kept in the
+     * row. Terminal: a job queued with maxAttempts above 1 reaches here only
+     * after its last attempt.
+     */
+    public function markFailed(int $id, string $error): void
+    {
+        $this->settle($id, $error, null);
+    }
+
+    /**
+     * Write a running row's final outcome: done when $error is null, failed
+     * otherwise. Only a row still running (and, when $attempts is given, still
+     * on that attempt) is written, so a row recovered as stale, reset by hand,
+     * or already finished is never overwritten by a late worker.
+     */
+    private function settle(int $id, ?string $error, ?int $attempts): void
+    {
+        [$sql, $params] = $error === null
+            ? ['UPDATE jobs SET status = ?, payload = NULL, error = NULL WHERE id = ? AND status = ?', ['done', $id, 'running']]
+            : ['UPDATE jobs SET status = ?, error = ? WHERE id = ? AND status = ?', ['failed', $error, $id, 'running']];
+        if ($attempts !== null) {
+            $sql .= ' AND attempts = ?';
+            $params[] = $attempts;
+        }
+        if ($this->db->query($sql, $params)->rowCount() !== 1) {
+            throw new \RuntimeException($error === null
+                ? "job row {$id} vanished or is no longer running on this attempt; its success was not recorded"
+                : "job row {$id} vanished or is no longer running on this attempt; the attempt failed with: {$error}");
         }
     }
 
     /**
-     * Record failure with the error kept in the row. Terminal: a job queued
-     * with maxAttempts above 1 reaches here only after its last attempt.
+     * Recover rows a dead worker left running (out of memory, kill -9, a
+     * deploy). A row claimed more than $runningForSeconds ago that still has
+     * attempts left goes back to pending, due now; every other one becomes
+     * failed, so a job queued without retries never runs twice. Pick a
+     * threshold well above the longest job: a worker still running past it
+     * loses the row, and its late outcome is refused rather than recorded.
+     * Nothing calls this on its own; run it from a schedule or by hand. One
+     * transaction; needs an autocommit connection like claim().
+     *
+     * @return array{requeued: int, failed: int}
      */
-    public function markFailed(int $id, string $error): void
+    public function recoverStale(int $runningForSeconds): array
     {
-        $stmt = $this->db->query('UPDATE jobs SET status = ?, error = ? WHERE id = ?', ['failed', $error, $id]);
-        if ($stmt->rowCount() !== 1) {
-            throw new \RuntimeException("job row {$id} vanished before its failure could be recorded");
+        if ($runningForSeconds < 1) {
+            throw new \InvalidArgumentException("recoverStale() needs a threshold of at least 1 second, got {$runningForSeconds}");
         }
+        if ($this->db->transactionDepth() > 0) {
+            throw new \RuntimeException('Jobs::recoverStale() needs an autocommit connection; it opens its own transaction.');
+        }
+        $scheduling = $this->scheduling();
+        $cutoff = time() - $runningForSeconds;
+        $counts = ['requeued' => 0, 'failed' => 0];
+        $this->db->begin();
+        try {
+            $rows = $this->db->all(
+                $scheduling
+                    ? 'SELECT id, ran_at, attempts, max_attempts FROM jobs WHERE status = ?'
+                    : 'SELECT id, ran_at FROM jobs WHERE status = ?',
+                ['running']
+            );
+            foreach ($rows as $row) {
+                // ran_at carries its own offset (date('c')), so parse it rather
+                // than compare strings written under different time zones.
+                $since = strtotime((string) $row['ran_at']);
+                if ($since === false || $since > $cutoff) {
+                    continue;
+                }
+                $error = "worker stopped mid-job: running since {$row['ran_at']}, recovered after {$runningForSeconds}s";
+                if ($scheduling && (int) $row['attempts'] < (int) $row['max_attempts']) {
+                    $counts['requeued'] += $this->db->query(
+                        'UPDATE jobs SET status = ?, error = ?, run_at = ? WHERE id = ? AND status = ? AND attempts = ?',
+                        ['pending', $error, gmdate(self::UTC), $row['id'], 'running', $row['attempts']]
+                    )->rowCount(); // 0 when a worker finished it after the read
+                } else {
+                    $counts['failed'] += $this->db->query('UPDATE jobs SET status = ?, error = ? WHERE id = ? AND status = ?', ['failed', $error, $row['id'], 'running'])->rowCount();
+                }
+            }
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return $counts;
     }
 
     /** Put this worker's failed attempt (still running, same attempt count) back in the queue: pending, error kept, payload kept, run_at pushed out by the backoff. */

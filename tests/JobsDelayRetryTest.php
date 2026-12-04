@@ -198,6 +198,67 @@ final class JobsDelayRetryTest extends TestCase
         ]);
     }
 
+    public function test_mark_done_refuses_a_row_that_is_not_running(): void
+    {
+        $id = $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, []);
+        try {
+            $this->jobs->markDone($id);
+            $this->fail('markDone() wrote a pending row');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('no longer running', $e->getMessage());
+        }
+        $this->assertSame('pending', $this->db->one('SELECT status FROM jobs WHERE id = ?', [$id])['status']);
+    }
+
+    public function test_mark_failed_refuses_a_finished_row(): void
+    {
+        $id = $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, []);
+        $this->assertSame('done', $this->jobs->runNext()['status']);
+        $this->expectException(\RuntimeException::class);
+        $this->jobs->markFailed($id, 'late');
+    }
+
+    /** Stand in for a worker that died: claimed long ago, never settled. */
+    private function stale(int $id, int $secondsAgo): void
+    {
+        $this->jobs->claim();
+        $this->db->query('UPDATE jobs SET ran_at = ? WHERE id = ?', [date('c', time() - $secondsAgo), $id]);
+    }
+
+    public function test_recover_stale_fails_a_one_shot_job_and_never_reruns_it(): void
+    {
+        $id = $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, []);
+        $this->stale($id, 600);
+        $this->assertSame(['requeued' => 0, 'failed' => 1], $this->jobs->recoverStale(300));
+        $row = $this->db->one('SELECT status, error FROM jobs WHERE id = ?', [$id]);
+        $this->assertSame('failed', $row['status']);
+        $this->assertStringContainsString('worker stopped mid-job', (string) $row['error']);
+        $this->assertNull($this->jobs->claim());
+    }
+
+    public function test_recover_stale_requeues_a_job_with_attempts_left(): void
+    {
+        $id = $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], maxAttempts: 3);
+        $this->stale($id, 600);
+        $this->assertSame(['requeued' => 1, 'failed' => 0], $this->jobs->recoverStale(300));
+        $row = $this->jobs->runNext();
+        $this->assertSame([$id, 'done', 2], [(int) $row['id'], $row['status'], (int) $row['attempts']]);
+    }
+
+    public function test_recover_stale_leaves_a_recent_running_row_alone(): void
+    {
+        $id = $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], maxAttempts: 3);
+        $this->stale($id, 10);
+        $this->assertSame(['requeued' => 0, 'failed' => 0], $this->jobs->recoverStale(300));
+        $this->assertSame('running', $this->db->one('SELECT status FROM jobs WHERE id = ?', [$id])['status']);
+    }
+
+    public function test_recover_stale_rejects_a_zero_threshold(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->jobs->recoverStale(0);
+    }
+
     public function test_delay_and_retries_combine(): void
     {
         $id = $this->jobs->enqueue(Fixtures\Jobs\FailingJob::class, [], delaySeconds: 60, maxAttempts: 2);
