@@ -73,6 +73,31 @@ final class JobsDelayRetryTest extends TestCase
         $this->assertEqualsWithDelta(time() + 60, strtotime((string) $row['run_at']), 2); // doubled
     }
 
+    public function test_a_retry_that_cannot_be_written_back_throws(): void
+    {
+        // The retry write matches no row: the worker must say so loudly
+        // instead of reporting a retry that was never scheduled.
+        $this->db->exec("CREATE TRIGGER retry_skip BEFORE UPDATE ON jobs WHEN NEW.status = 'pending' BEGIN SELECT RAISE(IGNORE); END");
+        $this->jobs->enqueue(Fixtures\Jobs\FailingJob::class, [], maxAttempts: 2);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('retry could be scheduled');
+        $this->jobs->runNext();
+    }
+
+    public function test_a_retry_never_overwrites_a_row_that_is_no_longer_running(): void
+    {
+        $id = $this->jobs->enqueue(Fixtures\Jobs\FailingJob::class, [], maxAttempts: 2);
+        // Something else finished the row while the job ran: the retry write must not reopen it.
+        $this->db->exec("CREATE TRIGGER finish_first AFTER UPDATE OF status ON jobs WHEN NEW.status = 'running' BEGIN UPDATE jobs SET status = 'done' WHERE id = NEW.id; END");
+        try {
+            $this->jobs->runNext();
+            $this->fail('expected the stale retry write to throw');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('retry could be scheduled', $e->getMessage());
+        }
+        $this->assertSame('done', $this->db->one('SELECT status FROM jobs WHERE id = ?', [$id])['status']);
+    }
+
     public function test_the_last_attempt_fails_terminally(): void
     {
         $id = $this->jobs->enqueue(Fixtures\Jobs\FailingJob::class, [], maxAttempts: 2);

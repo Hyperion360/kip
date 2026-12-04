@@ -37,7 +37,9 @@ final class JobsPlanTest extends TestCase
         $jobs->enqueue(PlanBoomJob::class, ['n' => 2]);
         $this->assertSame('done', $jobs->runNext()['status']);
         $this->assertSame('failed', $jobs->runNext()['status']);
-        $this->assertNull($jobs->runNext()); // empty-queue read path captured too
+        $jobs->enqueue(PlanBoomJob::class, ['n' => 3], maxAttempts: 2);
+        $this->assertSame('pending', $jobs->runNext()['status']); // the retry write is captured
+        $this->assertNull($jobs->runNext()); // empty-queue read path captured too (the retry is not due)
         $db->onQuery(static fn () => null);
 
         // EXPLAIN covers the read and claim/mark shapes; the INSERT is pinned by
@@ -52,6 +54,8 @@ final class JobsPlanTest extends TestCase
         $this->assertStringContainsString('FROM jobs WHERE status', $all);
         $this->assertStringContainsString('UPDATE jobs SET status', $all);
         $this->assertStringContainsString('WHERE id = ?', $all);
+        $this->assertStringContainsString('run_at IS NULL OR run_at <= ?', $all); // the scheduling claim
+        $this->assertStringContainsString('SET status = ?, error = ?, run_at = ?', $all); // the retry write
 
         foreach ($checked as $q) {
             $plan = array_column($db->all('EXPLAIN QUERY PLAN ' . $q), 'detail');

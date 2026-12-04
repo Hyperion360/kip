@@ -178,6 +178,9 @@ attempts. `queue:work` prints `failed, attempt N of M, retrying at ...` on
 STDERR for each rescheduled attempt and exits 1 in `--once` mode
 ([chapter 8](08-cli.md)). Retry only a job that is safe to run twice: a mail
 job that fails after the SMTP server accepted the message sends it again.
+Retries cover a job that throws. A worker killed mid-job (out of memory, a
+`kill -9`, a deploy) leaves its row `running`, and nothing retries it; find
+such rows by `status` and `ran_at` and set them back to `pending` by hand.
 Both arguments need three columns on `jobs`, which new apps have from their
 first migration. An app created earlier adds them with its own migration
 (`php bin/kip make:migration add_jobs_run_at_and_attempts`), then runs

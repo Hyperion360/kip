@@ -228,16 +228,17 @@ final class Jobs
         }
     }
 
-    /** Put a failed attempt back in the queue: pending, error kept, payload kept, run_at pushed out by the backoff. */
+    /** Put a failed running attempt back in the queue: pending, error kept, payload kept, run_at pushed out by the backoff. */
     private function reschedule(int $id, string $error, int $attempts): void
     {
         $wait = min(self::RETRY_CAP_SECONDS, (int) (self::RETRY_BASE_SECONDS * 2 ** min($attempts - 1, 20)));
         $stmt = $this->db->query(
-            'UPDATE jobs SET status = ?, error = ?, run_at = ? WHERE id = ?',
-            ['pending', $error, gmdate(self::UTC, time() + $wait), $id]
+            'UPDATE jobs SET status = ?, error = ?, run_at = ? WHERE id = ? AND status = ?',
+            ['pending', $error, gmdate(self::UTC, time() + $wait), $id, 'running']
         );
         if ($stmt->rowCount() !== 1) {
-            throw new \RuntimeException("job row {$id} vanished before its retry could be scheduled");
+            // Gone, or no longer running: reopening it could run it twice.
+            throw new \RuntimeException("job row {$id} vanished or left running before its retry could be scheduled");
         }
     }
 
