@@ -90,23 +90,23 @@ final class LogsViewerTest extends TestCase
         $body = fn(array $q): string => $admin->get('/admin/logs', $q)->body;
 
         $b = $body(['method' => 'POST']);
-        $this->assertStringContainsString('422', $b);
+        $this->assertStringContainsString('>422<', $b);
         $this->assertStringNotContainsString('/posts', $b);
         $this->assertStringNotContainsString('>500<', $b); // status cell only: a bare '500' also matches the frame CSS (font-weight:500)
 
         $b = $body(['status' => '5']);
         $this->assertStringContainsString('/api/orders', $b);
         $this->assertStringNotContainsString('/posts', $b);
-        $this->assertStringNotContainsString('422', $b);
+        $this->assertStringNotContainsString('>422<', $b); // status cell only: the page's random CSRF token can contain '422'
 
         $b = $body(['path' => '/api']);
-        $this->assertStringContainsString('422', $b);   // /api/users POST
-        $this->assertStringContainsString('500', $b);   // /api/orders GET
+        $this->assertStringContainsString('>422<', $b);   // /api/users POST
+        $this->assertStringContainsString('>500<', $b);   // /api/orders GET
         $this->assertStringNotContainsString('/posts', $b);
 
         $b = $body(['user_id' => '7']);
         $this->assertStringContainsString('/api/orders', $b);
-        $this->assertStringNotContainsString('422', $b);
+        $this->assertStringNotContainsString('>422<', $b);
         $this->assertStringNotContainsString('/posts', $b);
 
         $b = $body(['guests' => '1']);
