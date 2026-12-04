@@ -10,7 +10,9 @@ namespace Kip;
  * jobs back too), outside one it commits immediately. A worker (`bin/kip
  * queue:work`) claims the oldest pending row, executes it, and records the
  * outcome in the row. `App::defer()` remains the in-request tool; jobs are
- * the durable one.
+ * the durable one. A job can be delayed, and a job that is safe to run twice can
+ * opt into retries with backoff; both need the jobs migration that adds run_at,
+ * attempts, and max_attempts, and every statement is unchanged for apps without it.
  *
  * The job contract, duck-typed and closure-free so a row is plain data:
  * a job is any class with a public non-static `handle(array $payload): void`
@@ -25,6 +27,14 @@ final class Jobs
     /** Lost claim races before the worker gives up loudly: far past any sane two-worker contention. */
     private const CLAIM_ATTEMPTS = 25;
 
+    /** First retry waits this long; each later one doubles it, up to RETRY_CAP_SECONDS. */
+    private const RETRY_BASE_SECONDS = 30;
+    private const RETRY_CAP_SECONDS = 3600;
+    private const UTC = 'Y-m-d\TH:i:s\Z';
+
+    /** null until probed: does this app's jobs table have run_at, attempts, max_attempts? */
+    private ?bool $scheduling = null;
+
     public function __construct(private Database $db) {}
 
     /**
@@ -34,15 +44,40 @@ final class Jobs
      * survive json_encode(); treat it as plaintext database content, never put
      * a bearer secret (a raw reset token, say) in it.
      *
+     * $delaySeconds holds the job until that many seconds from now.
+     * $maxAttempts above 1 retries a job that throws, waiting 30 seconds,
+     * then 60, doubling up to an hour; only opt in for a job that is safe to
+     * run twice. Both need the jobs migration that adds run_at, attempts, and
+     * max_attempts; without it they throw instead of being ignored.
+     *
      * @param array<string, mixed> $payload
      * @return int the new job row id
      */
-    public function enqueue(string $jobClass, array $payload): int
+    public function enqueue(string $jobClass, array $payload, int $delaySeconds = 0, int $maxAttempts = 1): int
     {
         self::assertJobShape($jobClass);
+        if ($delaySeconds < 0 || $maxAttempts < 1) {
+            throw new \InvalidArgumentException("Jobs::enqueue() needs delaySeconds >= 0 and maxAttempts >= 1, got {$delaySeconds} and {$maxAttempts}");
+        }
+        $json = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($delaySeconds === 0 && $maxAttempts === 1) {
+            // Today's exact statement: an app that never delays or retries
+            // sends the same SQL as before, on either schema.
+            $this->db->query(
+                'INSERT INTO jobs (job_class, payload, status, created_at) VALUES (?, ?, ?, ?)',
+                [$jobClass, $json, 'pending', date('c')]
+            );
+            return (int) $this->db->lastInsertId();
+        }
+        if (!$this->scheduling()) {
+            throw new \LogicException(
+                'Jobs::enqueue() with a delay or retries needs the jobs.run_at, jobs.attempts, and jobs.max_attempts columns. '
+                . 'Add a migration with the three ALTER TABLE lines shown in guide chapter 14 (Email), next to the enqueue example, and run php bin/kip migrate.'
+            );
+        }
         $this->db->query(
-            'INSERT INTO jobs (job_class, payload, status, created_at) VALUES (?, ?, ?, ?)',
-            [$jobClass, json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'pending', date('c')]
+            'INSERT INTO jobs (job_class, payload, status, created_at, run_at, max_attempts) VALUES (?, ?, ?, ?, ?, ?)',
+            [$jobClass, $json, 'pending', date('c'), $delaySeconds > 0 ? gmdate(self::UTC, time() + $delaySeconds) : null, $maxAttempts]
         );
         return (int) $this->db->lastInsertId();
     }
@@ -71,16 +106,27 @@ final class Jobs
                 $this->db->transactionDepth()
             ));
         }
+        $scheduling = $this->scheduling();
         for ($attempt = 0; $attempt < self::CLAIM_ATTEMPTS; $attempt++) {
-            $candidate = $this->db->one('SELECT id, job_class, payload FROM jobs WHERE status = ? ORDER BY id LIMIT 1', ['pending']);
+            $candidate = $scheduling
+                ? $this->db->one(
+                    'SELECT id, job_class, payload, attempts, max_attempts FROM jobs WHERE status = ? AND (run_at IS NULL OR run_at <= ?) ORDER BY id LIMIT 1',
+                    ['pending', gmdate(self::UTC)]
+                )
+                : $this->db->one('SELECT id, job_class, payload FROM jobs WHERE status = ? ORDER BY id LIMIT 1', ['pending']);
             if ($candidate === null) {
                 return null;
             }
             $claimed = $this->db->query(
-                'UPDATE jobs SET status = ?, ran_at = ? WHERE id = ? AND status = ?',
+                $scheduling
+                    ? 'UPDATE jobs SET status = ?, ran_at = ?, attempts = attempts + 1 WHERE id = ? AND status = ?'
+                    : 'UPDATE jobs SET status = ?, ran_at = ? WHERE id = ? AND status = ?',
                 ['running', date('c'), $candidate['id'], 'pending']
             )->rowCount();
             if ($claimed === 1) {
+                if ($scheduling) {
+                    $candidate['attempts'] = (int) $candidate['attempts'] + 1;
+                }
                 return $candidate;
             }
             usleep(5000); // lost the race: brief pause, then re-read the queue
@@ -141,7 +187,9 @@ final class Jobs
                     . 'its uncommitted work was rolled back and the job was not recorded as done';
             }
         }
-        if ($failure !== null) {
+        if ($failure !== null && isset($job['max_attempts']) && (int) $job['attempts'] < (int) $job['max_attempts']) {
+            $this->reschedule($id, $failure, (int) $job['attempts']);
+        } elseif ($failure !== null) {
             $this->markFailed($id, $failure);
         } else {
             $this->markDone($id);
@@ -159,9 +207,8 @@ final class Jobs
     }
 
     /**
-     * Record failure with the error kept in the row. Failed is terminal in
-     * this version: no automatic retry, the row is the report (a later
-     * version may add retry with backoff).
+     * Record failure with the error kept in the row. Terminal: a job queued
+     * with maxAttempts above 1 reaches here only after its last attempt.
      */
     public function markFailed(int $id, string $error): void
     {
@@ -169,6 +216,34 @@ final class Jobs
         if ($stmt->rowCount() !== 1) {
             throw new \RuntimeException("job row {$id} vanished before its failure could be recorded");
         }
+    }
+
+    /** Put a failed attempt back in the queue: pending, error kept, payload kept, run_at pushed out by the backoff. */
+    private function reschedule(int $id, string $error, int $attempts): void
+    {
+        $wait = min(self::RETRY_CAP_SECONDS, (int) (self::RETRY_BASE_SECONDS * 2 ** min($attempts - 1, 20)));
+        $stmt = $this->db->query(
+            'UPDATE jobs SET status = ?, error = ?, run_at = ? WHERE id = ?',
+            ['pending', $error, gmdate(self::UTC, time() + $wait), $id]
+        );
+        if ($stmt->rowCount() !== 1) {
+            throw new \RuntimeException("job row {$id} vanished before its retry could be scheduled");
+        }
+    }
+
+    /**
+     * Whether the app ran the migration that adds run_at, attempts, and
+     * max_attempts. Probed once per instance with the same idiom as
+     * Auth::kindSplit(); apps migrated before those columns existed keep
+     * today's exact statements. If a third class needs this probe, extract it.
+     */
+    private function scheduling(): bool
+    {
+        if ($this->scheduling === null) {
+            try { $this->db->one('SELECT run_at, attempts, max_attempts FROM jobs WHERE id = 0'); $this->scheduling = true; }
+            catch (\PDOException) { $this->scheduling = false; }
+        }
+        return $this->scheduling;
     }
 
     /**
@@ -214,7 +289,8 @@ final class Jobs
     /** @return array<string, mixed> */
     private function row(int $id): array
     {
-        return $this->db->one('SELECT id, job_class, payload, status, error, created_at, ran_at FROM jobs WHERE id = ?', [$id])
+        $extra = $this->scheduling() ? ', run_at, attempts, max_attempts' : '';
+        return $this->db->one("SELECT id, job_class, payload, status, error, created_at, ran_at{$extra} FROM jobs WHERE id = ?", [$id])
             ?? throw new \RuntimeException("job row {$id} vanished before its outcome could be read back");
     }
 }
