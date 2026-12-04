@@ -268,8 +268,8 @@ failure to be a visible row instead of a log line.
   HTML email, no attachments, no multipart.
 - **No automatic retry, and the queue is opt-in.** `send()` is synchronous
   and never retries itself. It is bounded by the 5-second connect/read
-  timeouts and a 30-second whole-conversation deadline. The skeleton's `remind()` wraps it in `App::defer()`, which
-  runs it after the response is sent: the reset email goes only to
+  timeouts and a 30-second whole-conversation deadline. The skeleton's
+  `remind()` wraps it in `App::defer()`, which runs it after the response is sent: the reset email goes only to
   existing accounts, so sending it inside the request made a known email
   answer slower than an unknown one (measured: 5.0s against 0.02s with a
   stalled relay). Under PHP-FPM, `fastcgi_finish_request()` closes the
