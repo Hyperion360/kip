@@ -53,13 +53,141 @@ final class Database
 
     public function onQuery(callable $listener): void { $this->onQuery = $listener; }
 
-    /** @param array<array-key, mixed> $params positional or named PDO bindings */
+    /**
+     * @param array<array-key, mixed> $params positional or named PDO bindings; a
+     *        list value expands to one bound placeholder per item (`IN (?)` with
+     *        `[[1, 2]]` runs as `IN (?, ?)`). Without a list, the SQL and params
+     *        reach PDO unchanged.
+     */
     public function query(string $sql, array $params = []): \PDOStatement
     {
+        if (array_filter($params, 'is_array') !== []) {
+            [$sql, $params] = self::expandLists($sql, $params);
+        }
         if ($this->onQuery !== null) { ($this->onQuery)($sql); }
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
         return $stmt;
+    }
+
+    /**
+     * Rewrite placeholders that carry a list, in code chunks only: a ? or
+     * :name inside a string literal, quoted identifier, or comment is text,
+     * never a binding. Every item stays a bound value.
+     *
+     * @param  array<array-key, mixed> $params
+     * @return array{0: string, 1: array<array-key, mixed>}
+     */
+    private static function expandLists(string $sql, array $params): array
+    {
+        return array_is_list($params)
+            ? self::expandPositional($sql, $params)
+            : self::expandNamed($sql, $params);
+    }
+
+    /**
+     * @param  list<mixed> $params
+     * @return array{0: string, 1: list<mixed>}
+     */
+    private static function expandPositional(string $sql, array $params): array
+    {
+        $out = '';
+        $flat = [];
+        $index = 0;
+        foreach (self::sqlChunks($sql) as [$isCode, $chunk]) {
+            if (!$isCode) { $out .= $chunk; continue; }
+            $out .= preg_replace_callback('/\?\?|\?/', function (array $m) use ($params, &$flat, &$index): string {
+                if ($m[0] === '??') return '??'; // PDO's escaped literal ?, not a placeholder
+                if (!array_key_exists($index, $params)) {
+                    throw new \InvalidArgumentException(sprintf(
+                        'The SQL has more ? placeholders than the %d parameter(s) given.', count($params)
+                    ));
+                }
+                $value = $params[$index++];
+                if (!is_array($value)) { $flat[] = $value; return '?'; }
+                $items = self::checkedList((string) $index, $value);
+                array_push($flat, ...$items);
+                return implode(', ', array_fill(0, count($items), '?'));
+            }, $chunk);
+        }
+        if ($index !== count($params)) {
+            throw new \InvalidArgumentException(sprintf(
+                'The SQL has %d ? placeholder(s) but %d parameter(s) were given.', $index, count($params)
+            ));
+        }
+        return [$out, $flat];
+    }
+
+    /**
+     * @param  array<array-key, mixed> $params
+     * @return array{0: string, 1: array<array-key, mixed>}
+     */
+    private static function expandNamed(string $sql, array $params): array
+    {
+        throw new \LogicException('named list parameters arrive in the next task');
+    }
+
+    /**
+     * @param  array<array-key, mixed> $value
+     * @return list<mixed>
+     */
+    private static function checkedList(string $name, array $value): array
+    {
+        if ($value === []) {
+            throw new \InvalidArgumentException("Parameter {$name} is an empty list; IN () is not valid SQL on every database. Return early when the list is empty.");
+        }
+        if (!array_is_list($value)) {
+            throw new \InvalidArgumentException("Parameter {$name} is an array with keys; a list parameter must be a plain list such as [1, 2, 3].");
+        }
+        foreach ($value as $item) {
+            if ($item !== null && !is_scalar($item)) {
+                throw new \InvalidArgumentException("Parameter {$name} holds an item of type " . get_debug_type($item) . '; list items must be strings, numbers, booleans, or null.');
+            }
+        }
+        return $value;
+    }
+
+    /**
+     * Split SQL into code chunks (true) and literal or comment chunks (false),
+     * in order. Literals: '...' strings, "..." and `...` identifiers, each
+     * escaped by doubling its quote. Comments: -- to end of line, and block
+     * comments. An unterminated literal or comment runs to the end.
+     *
+     * @return list<array{0: bool, 1: string}>
+     */
+    private static function sqlChunks(string $sql): array
+    {
+        $chunks = [];
+        $len = strlen($sql);
+        $start = 0;
+        $i = 0;
+        while ($i < $len) {
+            $c = $sql[$i];
+            $next = $sql[$i + 1] ?? '';
+            if ($c === "'" || $c === '"' || $c === '`') {
+                $end = $i + 1;
+                while ($end < $len) {
+                    if ($sql[$end] !== $c) { $end++; continue; }
+                    if (($sql[$end + 1] ?? '') === $c) { $end += 2; continue; } // doubled quote escapes itself
+                    $end++;
+                    break;
+                }
+            } elseif ($c === '-' && $next === '-') {
+                $nl = strpos($sql, "\n", $i);
+                $end = $nl === false ? $len : $nl;
+            } elseif ($c === '/' && $next === '*') {
+                $close = strpos($sql, '*/', $i + 2);
+                $end = $close === false ? $len : $close + 2;
+            } else {
+                $i++;
+                continue;
+            }
+            if ($i > $start) $chunks[] = [true, substr($sql, $start, $i - $start)];
+            $chunks[] = [false, substr($sql, $i, $end - $i)];
+            $i = $start = $end;
+        }
+        if ($start < $len) $chunks[] = [true, substr($sql, $start)];
+        return $chunks;
     }
 
     /**
