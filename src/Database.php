@@ -61,8 +61,11 @@ final class Database
      */
     public function query(string $sql, array $params = []): \PDOStatement
     {
-        if (array_filter($params, 'is_array') !== []) {
-            [$sql, $params] = self::expandLists($sql, $params);
+        foreach ($params as $param) {
+            if (is_array($param)) { // a loop, not array_filter(): this runs on every query
+                [$sql, $params] = self::expandLists($sql, $params);
+                break;
+            }
         }
         if ($this->onQuery !== null) { ($this->onQuery)($sql); }
         $stmt = $this->pdo->prepare($sql);
