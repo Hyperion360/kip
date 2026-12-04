@@ -6,9 +6,9 @@
 </header>
 <?php if ($messages === []): ?>
 <?php if ($older): ?>
-<p>The newest message is larger than the <?= $this->e((string) $windowMiB) ?> MiB preview window. Read the log file directly.</p>
+<p class="kip-empty">The newest message is larger than the <?= $this->e((string) $windowMiB) ?> MiB preview window. Read the log file directly.</p>
 <?php else: ?>
-<p>No mail has been sent yet.</p>
+<p class="kip-empty">No mail has been sent yet.</p>
 <?php endif; ?>
 <?php else: ?>
 <?php foreach ($messages as $msg): ?>
@@ -18,5 +18,5 @@
   <pre><?php foreach ($msg['parts'] as [$text, $isLink]): ?><?php if ($isLink): ?><a href="<?= $this->e($text) ?>"><?= $this->e($text) ?></a><?php else: ?><?= $this->e($text) ?><?php endif; ?><?php endforeach; ?></pre>
 </article>
 <?php endforeach; ?>
-<p>Showing the newest <?= $this->e((string) count($messages)) ?><?= $older ? '. Older messages stay in the file.' : '.' ?></p>
+<p class="kip-help">Showing the newest <?= $this->e((string) count($messages)) ?><?= $older ? '. Older messages stay in the file.' : '.' ?></p>
 <?php endif; ?>
