@@ -220,36 +220,19 @@ final class MailPreviewTest extends TestCase
     public function test_mail_page_runs_the_same_queries_as_the_admin_index(): void
     {
         $this->send('a@example.com', 'Q', 'b');
-        // The kernel installs its own onQuery tap for every request and detaches it after, so a
-        // test tap never sees a request's queries. Count at the PDO prepare() instead: the same
-        // file database, reached through a counting connection swapped into the Database.
-        $file = tempnam(sys_get_temp_dir(), 'kip-mailq-');
-        try {
-            $client = $this->client(['db' => ['dsn' => 'sqlite:' . $file]]);
-            $pdo = new class ('sqlite:' . $file) extends \PDO {
-                public int $prepared = 0;
-                public function prepare(string $query, array $options = []): \PDOStatement|false
-                {
-                    $this->prepared++;
-                    return parent::prepare($query, $options);
-                }
-            };
-            $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
-            $pdo->setAttribute(\PDO::ATTR_DEFAULT_FETCH_MODE, \PDO::FETCH_ASSOC);
-            (new \ReflectionProperty(Database::class, 'pdo'))->setValue($this->db, $pdo);
-            $client->actingAs(1);
-            $pdo->prepared = 0;
-            $this->assertSame(200, $client->get('/admin')->status);
-            $index = $pdo->prepared;
-            $pdo->prepared = 0;
-            $this->assertSame(200, $client->get('/admin/mail')->status);
-            $this->assertGreaterThan(0, $index);
-            $this->assertSame($index, $pdo->prepared);
-        } finally {
-            @unlink($file);
-            @unlink($file . '-wal');
-            @unlink($file . '-shm');
-        }
+        $client = $this->client()->actingAs(1);
+        $count = function (string $path) use ($client): int {
+            $n = 0;
+            $this->db->onQuery(function (string $q) use (&$n): void { $n++; });
+            $res = $client->get($path);
+            $this->db->onQuery(fn () => null);
+            $this->assertSame(200, $res->status);
+            return $n;
+        };
+        $index = $count('/admin');
+        $mail = $count('/admin/mail');
+        $this->assertGreaterThan(0, $index);
+        $this->assertSame($index, $mail);
     }
 
     public function test_sidebar_links_to_it_only_when_available(): void
