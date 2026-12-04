@@ -191,11 +191,21 @@ public function up(Kip\Database $db): void
 }
 ```
 
-Without it, plain `enqueue()` works exactly as before, and a delay or
-retry request throws an error that names the migration. On PostgreSQL with
-the older schema, the first `enqueue()` with a delay or retries inside an
-open transaction fails, because the failed column probe aborts the
-transaction; run the migration first.
+Keep `run_at` as `TEXT`: it holds a fixed-width UTC string and is compared
+as text, so a `DATETIME` or `TIMESTAMP` column would break the comparison.
+
+Without the migration, plain `enqueue()` works exactly as before, and a delay
+or retry request throws an error that names the migration. On PostgreSQL with
+the older schema, the failing column probe leaves an open transaction
+aborted, so the first `enqueue()` with a delay or retries inside one fails;
+run the migration first.
+
+`bin/kip` is copied into each app, so an app created earlier keeps its old
+worker, which prints `done` and exits 0 when a job is rescheduled. Before
+that app uses `maxAttempts`, copy the `queue:work` handling from the current
+`skeleton/bin/kip`, or the whole file. Then restart any running `queue:work`
+workers after migrating: a worker caches the schema probe for its whole life
+and keeps treating the table as the older one until it restarts.
 
 Two rules keep the pattern safe:
 
@@ -256,10 +266,9 @@ failure to be a visible row instead of a log line.
 
 - **Text-only.** Every message is `text/plain; charset=utf-8`, no
   HTML email, no attachments, no multipart.
-- **No automatic retry, and the queue is opt-in.** `send()` is synchronous and never retries itself.
-  It is bounded by the
-  5-second connect/read timeouts and a 30-second whole-conversation
-  deadline. The skeleton's `remind()` wraps it in `App::defer()`, which
+- **No automatic retry, and the queue is opt-in.** `send()` is synchronous
+  and never retries itself. It is bounded by the 5-second connect/read
+  timeouts and a 30-second whole-conversation deadline. The skeleton's `remind()` wraps it in `App::defer()`, which
   runs it after the response is sent: the reset email goes only to
   existing accounts, so sending it inside the request made a known email
   answer slower than an unknown one (measured: 5.0s against 0.02s with a

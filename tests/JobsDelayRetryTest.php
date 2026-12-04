@@ -180,6 +180,37 @@ final class JobsDelayRetryTest extends TestCase
         }
     }
 
+    public function test_a_stalled_claim_cannot_take_a_row_another_worker_already_retried(): void
+    {
+        $file = sys_get_temp_dir() . '/kip-jobs-stale-' . bin2hex(random_bytes(6)) . '.sqlite';
+        try {
+            $a = new Database('sqlite:' . $file);
+            (new Migrator($a, dirname(__DIR__) . '/skeleton/app/migrations'))->migrate();
+            $b = new Database('sqlite:' . $file);
+            $jobsA = new Jobs($a);
+            $jobsB = new Jobs($b);
+            $id = $jobsA->enqueue(Fixtures\Jobs\FailingJob::class, [], maxAttempts: 2);
+            // Worker A has read the row at attempts=0. Before its claim UPDATE runs, worker B
+            // claims it, fails it, and reschedules it (attempts=1); A then stalls past the backoff.
+            $fired = false;
+            $a->onQuery(function (string $sql) use (&$fired, $jobsB, $b, $id): void {
+                if (!$fired && str_starts_with($sql, 'UPDATE jobs SET status')) {
+                    $fired = true;
+                    $this->assertSame('pending', $jobsB->runNext()['status']);
+                    $this->makeDueOn($b, $id);
+                }
+            });
+            $row = $jobsA->runNext();
+            $this->assertTrue($fired);
+            // A lost the stale claim, re-read attempts=1, claimed attempt 2 of 2, and failed terminally.
+            $this->assertSame('failed', $row['status']);
+            $this->assertSame(2, (int) $row['attempts']);
+            $this->assertSame(2, (int) $a->one('SELECT attempts FROM jobs WHERE id = ?', [$id])['attempts']);
+        } finally {
+            foreach ([$file, "{$file}-wal", "{$file}-shm"] as $f) { if (is_file($f)) unlink($f); }
+        }
+    }
+
     public function test_a_transient_probe_error_is_not_cached_as_a_legacy_schema(): void
     {
         $jobs = new Jobs($this->db);
@@ -227,8 +258,7 @@ final class JobsDelayRetryTest extends TestCase
         $this->db->onQuery(static function (string $sql) use (&$probes): void {
             if (str_contains($sql, 'max_attempts FROM jobs WHERE id = 0')) {
                 $probes++;
-                $e = new \PDOException('no such column: run_at');
-                throw $e;
+                throw new \PDOException('no such column: run_at');
             }
         });
         $jobs = new Jobs($this->db);

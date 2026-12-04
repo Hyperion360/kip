@@ -12,7 +12,9 @@ namespace Kip;
  * outcome in the row. `App::defer()` remains the in-request tool; jobs are
  * the durable one. A job can be delayed, and a job that is safe to run twice can
  * opt into retries with backoff; both need the jobs migration that adds run_at,
- * attempts, and max_attempts, and every statement is unchanged for apps without it.
+ * attempts, and max_attempts. On an app without it, the first claim per Jobs
+ * instance sends one probe that fails (onQuery listeners see it); every other
+ * statement is unchanged.
  *
  * The job contract, duck-typed and closure-free so a row is plain data:
  * a job is any class with a public non-static `handle(array $payload): void`
@@ -86,8 +88,9 @@ final class Jobs
      * Claim the oldest pending row and flip it to running, atomically: the
      * UPDATE rechecks status='pending', so when two workers race, the loser's
      * UPDATE matches nothing, it re-reads, and the same row is never handed
-     * out twice. Returns the claimed row (id, job_class, payload) or null
-     * when nothing is pending.
+     * out twice. Returns the claimed row (id, job_class, payload, plus attempts
+     * and max_attempts on the new schema, attempts already counting this claim)
+     * or null when nothing is pending.
      *
      * Throws when a framework transaction is open on this connection: a claim
      * inside one would revert to pending on its rollback and re-run a job
@@ -117,15 +120,17 @@ final class Jobs
             if ($candidate === null) {
                 return null;
             }
-            // The scheduling UPDATE rechecks the due time too: between the read
-            // and here another worker may have failed this row and pushed its
-            // run_at out, and status alone would let this claim run it early.
+            // The scheduling UPDATE rechecks the due time and the attempts count
+            // it read: between the read and here another worker may have failed
+            // this row and pushed its run_at out, or claimed and rescheduled it
+            // (status is pending again, attempts moved). Either way this claim
+            // is stale and must lose, or the attempts it reports would be wrong.
             $claimed = $this->db->query(
                 $scheduling
-                    ? 'UPDATE jobs SET status = ?, ran_at = ?, attempts = attempts + 1 WHERE id = ? AND status = ? AND (run_at IS NULL OR run_at <= ?)'
+                    ? 'UPDATE jobs SET status = ?, ran_at = ?, attempts = attempts + 1 WHERE id = ? AND status = ? AND (run_at IS NULL OR run_at <= ?) AND attempts = ?'
                     : 'UPDATE jobs SET status = ?, ran_at = ? WHERE id = ? AND status = ?',
                 $scheduling
-                    ? ['running', date('c'), $candidate['id'], 'pending', gmdate(self::UTC)]
+                    ? ['running', date('c'), $candidate['id'], 'pending', gmdate(self::UTC), (int) $candidate['attempts']]
                     : ['running', date('c'), $candidate['id'], 'pending']
             )->rowCount();
             if ($claimed === 1) {
