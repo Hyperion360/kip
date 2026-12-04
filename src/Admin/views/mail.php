@@ -1,0 +1,18 @@
+<?php // src/Admin/views/mail.php ?>
+<?php $this->layout('layout'); ?>
+<header class="kip-pagehead-intro">
+  <p class="kip-kicker"><?= $this->e(basename($logPath)) ?> · development only</p>
+  <h1>Sent mail</h1>
+</header>
+<?php if ($messages === []): ?>
+<p>No mail has been sent yet.</p>
+<?php else: ?>
+<?php foreach ($messages as $msg): ?>
+<article class="kip-mail">
+  <h2><?= $this->e($msg['subject'] !== '' ? $msg['subject'] : '(no subject)') ?></h2>
+  <p class="kip-kicker">To <?= $this->e($msg['to']) ?> · <?= $this->e($msg['date']) ?></p>
+  <pre><?php foreach ($msg['parts'] as [$text, $isLink]): ?><?php if ($isLink): ?><a href="<?= $this->e($text) ?>"><?= $this->e($text) ?></a><?php else: ?><?= $this->e($text) ?><?php endif; ?><?php endforeach; ?></pre>
+</article>
+<?php endforeach; ?>
+<p>Showing the newest <?= $this->e((string) count($messages)) ?>. Older messages stay in the file.</p>
+<?php endif; ?>

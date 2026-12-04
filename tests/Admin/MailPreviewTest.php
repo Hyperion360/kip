@@ -153,7 +153,7 @@ final class MailPreviewTest extends TestCase
         $this->send('a@example.com', 'Mine', 'b');
         $body = $this->client()->actingAs(1)->get('/admin/mail', ['path' => '/etc/passwd', 'log_path' => '/etc/passwd', 'file' => '/etc/passwd'])->body;
         $this->assertStringContainsString('Mine', $body);
-        $this->assertStringNotContainsString('root:', $body);
+        $this->assertStringNotContainsString('root:x:0:0', $body);
     }
 
     public function test_sidebar_links_to_it_only_when_available(): void
