@@ -128,4 +128,91 @@ final class DatabaseListParamsTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->db->all('SELECT name FROM t WHERE id IN (:ids) OR id = :ids__0', ['ids' => [1], 'ids__0' => 2]);
     }
+
+    public function test_empty_list_throws_with_advice(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('empty list');
+        $this->db->all('SELECT name FROM t WHERE id IN (?)', [[]]);
+    }
+
+    public function test_list_with_keys_throws(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('plain list');
+        $this->db->all('SELECT name FROM t WHERE id IN (?)', [['a' => 1]]);
+    }
+
+    public function test_nested_array_item_throws(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('holds an item of type array');
+        $this->db->all('SELECT name FROM t WHERE id IN (?)', [[[1]]]);
+    }
+
+    public function test_object_item_throws(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('stdClass');
+        $this->db->all('SELECT name FROM t WHERE id IN (?)', [[new \stdClass()]]);
+    }
+
+    public function test_placeholder_count_mismatch_throws_when_a_list_is_present(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('1 ? placeholder(s) but 2 parameter(s)');
+        $this->db->all('SELECT name FROM t WHERE id IN (?)', [[1], 'extra']);
+    }
+
+    public function test_too_few_parameters_throws_when_a_list_is_present(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('more ? placeholders');
+        $this->db->all('SELECT name FROM t WHERE id IN (?) AND name = ?', [[1]]);
+    }
+
+    public function test_unterminated_literal_does_not_hang(): void
+    {
+        $this->expectException(\PDOException::class); // PDO reports the bad SQL; the scanner just ends
+        $this->db->all("SELECT name FROM t WHERE id IN (?) AND name = 'oops", [[1]]);
+    }
+
+    public function test_double_question_mark_passes_through_untouched(): void
+    {
+        try {
+            $this->db->all('SELECT name FROM t WHERE id IN (?) AND name <> ?? ', [[1, 2]]);
+        } catch (\PDOException) {
+            // The driver may reject ?? as SQL; only the rewritten text matters here.
+        }
+        $this->assertSame(['SELECT name FROM t WHERE id IN (?, ?) AND name <> ?? '], $this->seen);
+    }
+
+    public function test_list_vs_list_name_collision_throws(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->db->all('SELECT name FROM t WHERE id IN (:a) OR id IN (:a__0)', ['a' => [1, 2], 'a__0' => [5]]);
+    }
+
+    public function test_colon_prefixed_scalar_collision_throws(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->db->all('SELECT name FROM t WHERE id IN (:ids) OR id = :ids__0', ['ids' => [1], ':ids__0' => 2]);
+    }
+
+    public function test_a_name_is_not_rewritten_inside_a_longer_name_with_digits(): void
+    {
+        $rows = $this->db->all('SELECT name FROM t WHERE id IN (:id) OR id = :id_2', ['id' => [1], 'id_2' => 3]);
+        $this->assertSame(['a', 'c'], self::names($rows));
+        $this->assertSame(['SELECT name FROM t WHERE id IN (:id__0) OR id = :id_2'], $this->seen);
+    }
+
+    public function test_a_double_colon_cast_next_to_a_named_list_is_left_alone(): void
+    {
+        try {
+            $this->db->all('SELECT name FROM t WHERE id IN (:ids) AND name::text = :n', ['ids' => [1, 2], 'n' => 'a']);
+        } catch (\PDOException) {
+            // SQLite has no :: cast; the rewritten text is what this test pins.
+        }
+        $this->assertSame(['SELECT name FROM t WHERE id IN (:ids__0, :ids__1) AND name::text = :n'], $this->seen);
+    }
 }
