@@ -151,7 +151,7 @@ final class MailPreviewTest extends TestCase
     public function test_query_string_cannot_choose_the_file(): void
     {
         $this->send('a@example.com', 'Mine', 'b');
-        $body = $this->client()->actingAs(1)->get('/admin/mail?path=/etc/passwd&log_path=/etc/passwd&file=/etc/passwd')->body;
+        $body = $this->client()->actingAs(1)->get('/admin/mail', ['path' => '/etc/passwd', 'log_path' => '/etc/passwd', 'file' => '/etc/passwd'])->body;
         $this->assertStringContainsString('Mine', $body);
         $this->assertStringNotContainsString('root:', $body);
     }
