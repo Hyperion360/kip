@@ -36,6 +36,12 @@ php bin/kip user:create you@example.com --admin
 > this directory). That's why `composer install` must be run with this
 > skeleton still sitting next to the framework checkout it was cloned from.
 
+## Working with a coding agent
+
+`AGENTS.md` holds the rules an agent should read every session: the
+commands, the one-query page budget, and where code goes. Edit it as your
+app grows its own rules.
+
 ## What's included
 
 - `app/src/Controllers/HomeController.php`, renders the welcome page.
