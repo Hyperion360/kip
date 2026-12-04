@@ -176,6 +176,28 @@ final class JobsDelayRetryTest extends TestCase
         $this->assertNotNull($this->jobs->claim()); // run_at <= now, inclusive
     }
 
+    public function test_a_due_job_behind_a_backlog_of_future_jobs_is_claimed(): void
+    {
+        for ($i = 0; $i < 200; $i++) {
+            $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 3600);
+        }
+        $due = $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 3600);
+        $this->makeDue($due);
+        $this->assertSame($due, (int) $this->jobs->claim()['id']);
+        $this->assertNull($this->jobs->claim()); // the 200 future rows stay put
+    }
+
+    public function test_the_lower_id_wins_between_an_immediate_and_a_due_delayed_job(): void
+    {
+        $delayed = $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 3600);
+        $immediate = $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, []);
+        $later = $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, []);
+        $this->makeDue($delayed);
+        $this->assertSame([$delayed, $immediate, $later], [
+            (int) $this->jobs->claim()['id'], (int) $this->jobs->claim()['id'], (int) $this->jobs->claim()['id'],
+        ]);
+    }
+
     public function test_delay_and_retries_combine(): void
     {
         $id = $this->jobs->enqueue(Fixtures\Jobs\FailingJob::class, [], delaySeconds: 60, maxAttempts: 2);

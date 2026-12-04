@@ -24,9 +24,9 @@ return new class extends Kip\Migrations\Migration {
             attempts INTEGER NOT NULL DEFAULT 0,
             max_attempts INTEGER NOT NULL DEFAULT 1
         )");
-        // The claim reads WHERE status = 'pending' ORDER BY id LIMIT 1; the
-        // index leads on exactly that pair.
-        $db->query('CREATE INDEX idx_jobs_status_id ON jobs (status, id)');
+        // The claim seeks the lowest-id pending row with no run_at and the
+        // earliest-due delayed row; both are index seeks on this triple.
+        $db->query('CREATE INDEX idx_jobs_status_run_at_id ON jobs (status, run_at, id)');
     }
     public function down(Kip\Database $db): void { $db->query('DROP TABLE jobs'); }
 };

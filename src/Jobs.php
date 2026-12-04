@@ -112,10 +112,7 @@ final class Jobs
         $scheduling = $this->scheduling();
         for ($attempt = 0; $attempt < self::CLAIM_ATTEMPTS; $attempt++) {
             $candidate = $scheduling
-                ? $this->db->one(
-                    'SELECT id, job_class, payload, attempts, max_attempts FROM jobs WHERE status = ? AND (run_at IS NULL OR run_at <= ?) ORDER BY id LIMIT 1',
-                    ['pending', gmdate(self::UTC)]
-                )
+                ? $this->nextDue()
                 : $this->db->one('SELECT id, job_class, payload FROM jobs WHERE status = ? ORDER BY id LIMIT 1', ['pending']);
             if ($candidate === null) {
                 return null;
@@ -311,6 +308,30 @@ final class Jobs
             && in_array($return->getName(), ['Generator', 'Traversable', 'Iterator', 'iterable'], true)) {
             throw new \InvalidArgumentException("job class {$jobClass}::handle() declares a generator/iterator return type; calling it would return before its body ran");
         }
+    }
+
+    /**
+     * The next due pending row, read in one statement of two index seeks on
+     * (status, run_at, id): the lowest-id row with no run_at, and the
+     * earliest-due delayed row. A single "run_at IS NULL OR run_at <= ?" read
+     * walks every not-yet-due row ahead of the first due one, so 50,000 future
+     * jobs cost each claim about 4 ms; the two seeks cost microseconds at any
+     * backlog. The lower id of the two candidates wins, so immediate jobs keep
+     * their FIFO order; delayed jobs that are due run earliest-due first.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function nextDue(): ?array
+    {
+        $rows = $this->db->all(
+            'SELECT * FROM (SELECT id, job_class, payload, attempts, max_attempts FROM jobs WHERE status = ? AND run_at IS NULL ORDER BY id LIMIT 1)'
+            . ' UNION ALL SELECT * FROM (SELECT id, job_class, payload, attempts, max_attempts FROM jobs WHERE status = ? AND run_at <= ? ORDER BY run_at, id LIMIT 1)',
+            ['pending', 'pending', gmdate(self::UTC)]
+        );
+        if (count($rows) === 2 && (int) $rows[1]['id'] < (int) $rows[0]['id']) {
+            return $rows[1];
+        }
+        return $rows[0] ?? null;
     }
 
     /** @return array<string, mixed> */

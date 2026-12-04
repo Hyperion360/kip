@@ -54,7 +54,9 @@ final class JobsPlanTest extends TestCase
         $this->assertStringContainsString('FROM jobs WHERE status', $all);
         $this->assertStringContainsString('UPDATE jobs SET status', $all);
         $this->assertStringContainsString('WHERE id = ?', $all);
-        $this->assertStringContainsString('run_at IS NULL OR run_at <= ?', $all); // the scheduling claim
+        $this->assertStringContainsString('run_at IS NULL OR run_at <= ?', $all); // the claim UPDATE's due recheck
+        $this->assertStringContainsString('run_at IS NULL ORDER BY id LIMIT 1', $all); // the claim read, immediate arm
+        $this->assertStringContainsString('run_at <= ? ORDER BY run_at, id LIMIT 1', $all); // the claim read, delayed arm
         $this->assertStringContainsString('SET status = ?, error = ?, run_at = ?', $all); // the retry write
 
         foreach ($checked as $q) {
