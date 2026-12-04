@@ -21,8 +21,9 @@ skeleton ships the first configuration:
 ```
 
 Use `log` in development and tests. Nothing leaves the machine, and a
-test can read the file back to assert on what was "sent". For
-production, one of:
+test can read the file back to assert on what was "sent". In
+development, the admin panel shows these messages at /admin/mail
+([chapter 12](12-admin-panel.md)). For production, one of:
 
 ```php
 // mail, PHP's built-in mail(). The simplest path on a VPS with a
