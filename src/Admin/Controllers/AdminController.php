@@ -93,10 +93,12 @@ final class AdminController
         ]);
     }
 
-    /** '' = follow the OS (prefers-color-scheme); anything else is a forced theme. */
+    /** '' = follow the OS (prefers-color-scheme); anything else is a forced theme.
+     *  The panel's own kip_theme cookie wins; without it, a host site's `theme`
+     *  cookie (night/dark, paper/sepia/light) is honored so the two surfaces agree. */
     private function currentTheme(): string
     {
-        return Theme::current($this->request, 'kip_theme', ['light', 'dark']) ?? '';
+        return Theme::current($this->request, 'kip_theme', ['light', 'dark']) ?? Theme::siteScheme($this->request) ?? '';
     }
 
     /**

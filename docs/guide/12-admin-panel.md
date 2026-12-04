@@ -252,7 +252,15 @@ target `POST /admin/theme`, which sets a `kip_theme` cookie
 (`Path=/; SameSite=Lax; HttpOnly`, one year) and redirects back to the page that
 posted. The site-root path is deliberate: one cookie carries one
 preference across the panel and the app's public pages, so the two
-surfaces cannot disagree. A cookie-bearing request is personal for the
+surfaces cannot disagree. When the panel has no `kip_theme` cookie, a host
+site's own `theme` cookie is honored as a fallback (`night` or `dark` reads as
+dark; `paper`, `sepia` or `light` reads as light; `auto` or anything else
+leaves the OS in charge), so a site that already lets visitors pick a theme
+does not get an admin that ignores it. The panel's own choice always wins.
+Colors are tokens that meet WCAG AA in both modes: text at 4.5:1, control
+edges, the checkbox accent and focus outlines at 3:1. On phones every form
+control and button is 44px tall and a table row too wide for the screen
+scrolls inside its own container instead of the page. A cookie-bearing request is personal for the
 page cache, which is correct, because a forced theme renders different
 HTML. The next render puts `data-theme="light"` or `data-theme="dark"`
 on `<html>`; with no cookie (or an unknown value, which reads as auto) the
