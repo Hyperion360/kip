@@ -157,16 +157,16 @@ final class ValidatorTest extends TestCase
     public function test_json_bool_and_float_are_rejected_not_cast(): void // threat model: JSON scalars bypassing rules
     {
         $form = Validator::check(['age' => 5.0, 'title' => true, 'email' => 1e3], self::RULES);
-        $this->assertSame('Age must be a single value.', $form->error('age'));
-        $this->assertSame('Title must be a single value.', $form->error('title'));
-        $this->assertSame('Email must be a single value.', $form->error('email'));
+        $this->assertSame('Age must be a whole number.', $form->error('age'));
+        $this->assertSame('Title must be text.', $form->error('title'));
+        $this->assertSame('Email must be text.', $form->error('email'));
     }
 
     public function test_json_false_on_an_optional_field_is_an_error_not_null(): void
     {
         $form = Validator::check(['title' => 'x', 'email' => false], self::RULES);
         $this->assertFalse($form->passed());
-        $this->assertSame('Email must be a single value.', $form->error('email'));
+        $this->assertSame('Email must be text.', $form->error('email'));
     }
 
     public function test_in_rejects_items_with_stray_whitespace_or_empty_items(): void

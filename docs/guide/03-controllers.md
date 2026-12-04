@@ -158,13 +158,18 @@ The rules are `required`, `int`, `email`, `min:N`, `max:N`, and
 and skips its other rules; an `int` field arrives as an integer. `min` and
 `max` count characters for text and compare the number for `int` fields;
 N is a whole number, zero or more, and `min` may not exceed `max`.
-An `int` field accepts a whole number with no leading zeros, within PHP's
-integer range: `007`, `1e3`, and `5.0` fail. Items in `in:a,b,c` may not
-have spaces around them. Input must be text or a whole number: a JSON
-boolean or decimal is rejected with "must be a single value". `email` follows PHP's `FILTER_VALIDATE_EMAIL`, which
-refuses non-ASCII addresses.
+An `int` field accepts a whole number with no leading zeros, within
+PHP's integer range: `007`, `1e3`, and `5.0` fail. `email` follows PHP's
+`FILTER_VALIDATE_EMAIL`, which refuses non-ASCII addresses.
+
+Input must be text or a whole number. A JSON boolean or decimal fails
+with "must be text." (or "must be a whole number." on an `int` field),
+and a list or object fails with "must be a single value." Items in
+`in:a,b,c` may not have spaces around them.
+
 Each field gets one message, from the first check it fails, in the order
-required, int, email, min, max, in, such as "Title is required." Pass a third argument to rename a field in messages:
+required, int, email, min, max, in, such as "Title is required." Pass a
+third argument to rename a field in messages:
 `['email_address' => 'Your email']`. Branch on the keys of `errors()`,
 not on the message text, which may change.
 

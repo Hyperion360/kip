@@ -50,7 +50,9 @@ final class Validator
             // float would cast to "1", "" or "1000" and slip past the rules.
             if ($raw !== null && !is_string($raw) && !is_int($raw)) {
                 $old[$field] = '';
-                $errors[$field] = "{$label} must be a single value.";
+                $errors[$field] = is_array($raw)
+                    ? "{$label} must be a single value."
+                    : (isset($parsed['int']) ? "{$label} must be a whole number." : "{$label} must be text.");
                 continue;
             }
             $text = $raw === null ? '' : trim((string) $raw);
