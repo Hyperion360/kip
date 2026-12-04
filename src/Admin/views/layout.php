@@ -247,6 +247,7 @@ textarea{min-height:8rem}
 .kip-confirm-actions a:hover{border-color:var(--kip-accent);color:var(--kip-accent)}
 
 .kip-mail pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.kip-mail pre a{text-decoration:underline}
 .kip-mail + .kip-mail{margin-top:1.5rem}
 .kip-filters{background:var(--kip-panel);border:1px solid var(--kip-line)}
 .kip-filters > summary{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:50px;padding:0 16px;cursor:pointer;font-size:15px;font-weight:600;color:var(--kip-text);list-style:none}
