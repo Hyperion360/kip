@@ -6,7 +6,7 @@
 </header>
 <?php if ($messages === []): ?>
 <?php if ($older): ?>
-<p>The newest message is larger than the 1 MiB preview window. Read the log file directly.</p>
+<p>The newest message is larger than the <?= $this->e((string) $windowMiB) ?> MiB preview window. Read the log file directly.</p>
 <?php else: ?>
 <p>No mail has been sent yet.</p>
 <?php endif; ?>

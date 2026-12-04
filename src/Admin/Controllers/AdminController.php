@@ -408,7 +408,7 @@ final class AdminController
             return new Response("The mail preview needs env 'dev' and mail.transport 'log' with a log_path: see the admin guide chapter.", 404);
         }
         [$messages, $older] = self::readMailLog($path);
-        return $this->render('mail', ['inspect' => 'mail', 'messages' => $messages, 'older' => $older, 'logPath' => $path]);
+        return $this->render('mail', ['inspect' => 'mail', 'messages' => $messages, 'older' => $older, 'logPath' => $path, 'windowMiB' => intdiv(self::MAIL_TAIL_BYTES, 1048576)]);
     }
 
     /** The configured log path when the preview is allowed, else null. Config only: no query, no request input. */
