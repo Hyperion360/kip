@@ -249,13 +249,20 @@ final class Jobs
             catch (\PDOException $e) {
                 // Only "the columns are missing" means legacy schema. A lock or
                 // I/O error says nothing about the schema: rethrow and probe again.
-                if (!str_contains($e->getMessage(), 'no such column')) {
+                if (!self::isMissingColumn($e)) {
                     throw $e;
                 }
                 $this->scheduling = false;
             }
         }
         return $this->scheduling;
+    }
+
+    /** SQLite words it in the message; PostgreSQL (42703) and MySQL (42S22) set the SQLSTATE. */
+    private static function isMissingColumn(\PDOException $e): bool
+    {
+        $state = (string) ($e->errorInfo[0] ?? $e->getCode());
+        return $state === '42703' || $state === '42S22' || str_contains($e->getMessage(), 'no such column');
     }
 
     /**

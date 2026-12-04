@@ -180,11 +180,6 @@ final class JobsDelayRetryTest extends TestCase
         }
     }
 
-    private function makeDueOn(Database $db, int $id): void
-    {
-        $db->query('UPDATE jobs SET run_at = ? WHERE id = ?', [gmdate('Y-m-d\TH:i:s\Z', time() - 1), $id]);
-    }
-
     public function test_a_transient_probe_error_is_not_cached_as_a_legacy_schema(): void
     {
         $jobs = new Jobs($this->db);
@@ -204,5 +199,23 @@ final class JobsDelayRetryTest extends TestCase
         // The next call probes again and finds the columns: scheduling is on, not legacy.
         $id = $jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 60);
         $this->assertNotNull($this->db->one('SELECT run_at FROM jobs WHERE id = ?', [$id])['run_at']);
+    }
+
+    public function test_a_missing_column_sqlstate_from_another_driver_means_legacy(): void
+    {
+        $this->db->onQuery(static function (string $sql): void {
+            if (str_contains($sql, 'max_attempts FROM jobs WHERE id = 0')) {
+                $e = new \PDOException('column "run_at" does not exist');
+                $e->errorInfo = ['42703', 7, 'column "run_at" does not exist'];
+                throw $e;
+            }
+        });
+        $this->expectException(\LogicException::class);
+        (new Jobs($this->db))->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 60);
+    }
+
+    private function makeDueOn(Database $db, int $id): void
+    {
+        $db->query('UPDATE jobs SET run_at = ? WHERE id = ?', [gmdate('Y-m-d\TH:i:s\Z', time() - 1), $id]);
     }
 }
