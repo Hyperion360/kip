@@ -143,16 +143,66 @@ final class JobsDelayRetryTest extends TestCase
             $id = (new Jobs($a))->enqueue(Fixtures\Jobs\FailingJob::class, [], maxAttempts: 2);
             $this->assertSame('pending', (new Jobs($a))->runNext()['status']);
             $a->query('UPDATE jobs SET run_at = ? WHERE id = ?', [gmdate('Y-m-d\TH:i:s\Z', time() - 1), $id]);
-            // B reads the candidate before A's claim commits, as tests/JobsTest.php does with its second handle.
-            $seen = $b->one('SELECT id FROM jobs WHERE status = ?', ['pending']);
+            // Sequential claims on two handles: the second finds the row already running.
             $first = (new Jobs($a))->claim();
             $second = (new Jobs($b))->claim();
-            $this->assertSame($id, (int) ($seen['id'] ?? 0));
             $this->assertNotNull($first);
             $this->assertNull($second);
             $this->assertSame(2, (int) ($a->one('SELECT attempts FROM jobs WHERE id = ?', [$id])['attempts'] ?? 0));
         } finally {
             foreach ([$file, "{$file}-wal", "{$file}-shm"] as $f) { if (is_file($f)) unlink($f); }
         }
+    }
+
+    public function test_a_claim_does_not_run_a_row_rescheduled_after_it_was_read(): void
+    {
+        $file = sys_get_temp_dir() . '/kip-jobs-aba-' . bin2hex(random_bytes(6)) . '.sqlite';
+        try {
+            $a = new Database('sqlite:' . $file);
+            (new Migrator($a, dirname(__DIR__) . '/skeleton/app/migrations'))->migrate();
+            $b = new Database('sqlite:' . $file);
+            $id = (new Jobs($a))->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 60);
+            $this->makeDueOn($a, $id);
+            // Worker B has read the due row; before its claim UPDATE runs, worker A
+            // claims it, fails it, and reschedules it (pending again, run_at in the future).
+            $fired = false;
+            $b->onQuery(function (string $sql) use (&$fired, $a, $id): void {
+                if (!$fired && str_starts_with($sql, 'UPDATE jobs SET status')) {
+                    $fired = true;
+                    $a->query('UPDATE jobs SET run_at = ? WHERE id = ?', [gmdate('Y-m-d\TH:i:s\Z', time() + 30), $id]);
+                }
+            });
+            $this->assertNull((new Jobs($b))->claim());
+            $this->assertTrue($fired);
+            $this->assertSame(0, (int) $a->one('SELECT attempts FROM jobs WHERE id = ?', [$id])['attempts']);
+        } finally {
+            foreach ([$file, "{$file}-wal", "{$file}-shm"] as $f) { if (is_file($f)) unlink($f); }
+        }
+    }
+
+    private function makeDueOn(Database $db, int $id): void
+    {
+        $db->query('UPDATE jobs SET run_at = ? WHERE id = ?', [gmdate('Y-m-d\TH:i:s\Z', time() - 1), $id]);
+    }
+
+    public function test_a_transient_probe_error_is_not_cached_as_a_legacy_schema(): void
+    {
+        $jobs = new Jobs($this->db);
+        $fail = true;
+        $this->db->onQuery(function (string $sql) use (&$fail): void {
+            if ($fail && str_contains($sql, 'max_attempts FROM jobs WHERE id = 0')) {
+                throw new \PDOException('database is locked');
+            }
+        });
+        try {
+            $jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 60);
+            $this->fail('the transient error should surface');
+        } catch (\PDOException $e) {
+            $this->assertStringContainsString('locked', $e->getMessage());
+        }
+        $fail = false;
+        // The next call probes again and finds the columns: scheduling is on, not legacy.
+        $id = $jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 60);
+        $this->assertNotNull($this->db->one('SELECT run_at FROM jobs WHERE id = ?', [$id])['run_at']);
     }
 }

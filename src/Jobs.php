@@ -117,11 +117,16 @@ final class Jobs
             if ($candidate === null) {
                 return null;
             }
+            // The scheduling UPDATE rechecks the due time too: between the read
+            // and here another worker may have failed this row and pushed its
+            // run_at out, and status alone would let this claim run it early.
             $claimed = $this->db->query(
                 $scheduling
-                    ? 'UPDATE jobs SET status = ?, ran_at = ?, attempts = attempts + 1 WHERE id = ? AND status = ?'
+                    ? 'UPDATE jobs SET status = ?, ran_at = ?, attempts = attempts + 1 WHERE id = ? AND status = ? AND (run_at IS NULL OR run_at <= ?)'
                     : 'UPDATE jobs SET status = ?, ran_at = ? WHERE id = ? AND status = ?',
-                ['running', date('c'), $candidate['id'], 'pending']
+                $scheduling
+                    ? ['running', date('c'), $candidate['id'], 'pending', gmdate(self::UTC)]
+                    : ['running', date('c'), $candidate['id'], 'pending']
             )->rowCount();
             if ($claimed === 1) {
                 if ($scheduling) {
@@ -241,7 +246,14 @@ final class Jobs
     {
         if ($this->scheduling === null) {
             try { $this->db->one('SELECT run_at, attempts, max_attempts FROM jobs WHERE id = 0'); $this->scheduling = true; }
-            catch (\PDOException) { $this->scheduling = false; }
+            catch (\PDOException $e) {
+                // Only "the columns are missing" means legacy schema. A lock or
+                // I/O error says nothing about the schema: rethrow and probe again.
+                if (!str_contains($e->getMessage(), 'no such column')) {
+                    throw $e;
+                }
+                $this->scheduling = false;
+            }
         }
         return $this->scheduling;
     }
