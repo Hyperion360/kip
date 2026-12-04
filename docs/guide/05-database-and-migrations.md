@@ -81,9 +81,11 @@ PostgreSQL dollar-quoted strings (`$$...$$`) or escape strings (`E'...'`),
 MySQL backslash-escaped quotes or `#` comments, or nested block comments
 (the first `*/` ends the comment). It treats any `--` as a comment start,
 although MySQL requires a space after `--`. A `?` or `:name` inside one of
-those constructs is misread. In positional form the call throws a count
-error. In named form the name is rewritten without an error: the bound
-values stay correct, but the literal or comment text changes. So keep list
+those constructs is misread. In positional form the call usually throws a
+count error, from Kip or from the driver; a misread that happens to line up
+with the driver runs correctly, and no value is ever bound to the wrong
+placeholder. In named form the name is rewritten without an error: the
+bound values stay correct, but the literal or comment text changes. So keep list
 placeholders out of dollar-quoted strings, `E'...'` strings, backslash-escaped
 quotes, `#` comments, nested block comments, and `--` comments with no
 following space.
