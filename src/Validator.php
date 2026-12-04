@@ -143,12 +143,11 @@ final class Validator
             return "{$label} must be an email address.";
         }
         $size = $isInt ? (int) $text : (int) preg_match_all('/./su', $text);
-        $unit = $isInt ? '' : ' characters';
         if (isset($rules['min']) && $size < (int) $rules['min']) {
-            return "{$label} must be at least {$rules['min']}{$unit}.";
+            return "{$label} must be at least " . self::count((int) $rules['min'], $isInt) . '.';
         }
         if (isset($rules['max']) && $size > (int) $rules['max']) {
-            return "{$label} must be at most {$rules['max']}{$unit}.";
+            return "{$label} must be at most " . self::count((int) $rules['max'], $isInt) . '.';
         }
         if (isset($rules['in'])) {
             $allowed = explode(',', $rules['in']);
@@ -157,5 +156,10 @@ final class Validator
             }
         }
         return null;
+    }
+
+    private static function count(int $n, bool $isInt): string
+    {
+        return $isInt ? (string) $n : $n . ($n === 1 ? ' character' : ' characters');
     }
 }

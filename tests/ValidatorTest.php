@@ -153,4 +153,24 @@ final class ValidatorTest extends TestCase
         $form = Validator::check(['age' => 40, 'title' => true], self::RULES);
         $this->assertSame(['title' => '1', 'email' => null, 'age' => 40, 'role' => null], $form->values());
     }
+
+    public function test_errors_lists_only_the_failed_fields_and_error_is_null_for_a_passing_one(): void
+    {
+        $form = Validator::check(['title' => 'x', 'email' => 'nope'], self::RULES);
+        $this->assertSame(['email' => 'Email must be an email address.'], $form->errors());
+        $this->assertNull($form->error('title'));
+    }
+
+    public function test_text_min_counts_characters(): void
+    {
+        $rules = ['code' => ['min:3']];
+        $this->assertSame('Code must be at least 3 characters.', Validator::check(['code' => 'ab'], $rules)->error('code'));
+        $this->assertTrue(Validator::check(['code' => 'abc'], $rules)->passed());
+    }
+
+    public function test_a_length_of_one_reads_as_singular(): void
+    {
+        $form = Validator::check(['code' => 'ab'], ['code' => ['max:1']]);
+        $this->assertSame('Code must be at most 1 character.', $form->error('code'));
+    }
 }

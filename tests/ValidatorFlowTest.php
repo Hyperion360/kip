@@ -43,5 +43,6 @@ final class ValidatorFlowTest extends TestCase
         // A headerless guest POST is admitted by design (src/App.php sameOriginProof); send the cross-site evidence a browser would, as tests/AppTest.php test_post_without_token_rejected does.
         $res = $this->client->post('/signup/store', ['name' => 'Ada', 'email' => 'ada@example.com'], ['sec-fetch-site' => 'cross-site']);
         $this->assertSame(403, $res->status);
+        $this->assertStringContainsString('Cross-site request rejected', $res->body);
     }
 }
