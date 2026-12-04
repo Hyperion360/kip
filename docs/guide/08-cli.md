@@ -304,9 +304,12 @@ territory. Three properties belong here, on the operations side:
 Honest limits, stated as limits for this version:
 
 - A worker killed mid-job (SIGTERM during a deploy, a crashed process)
-  leaves the row `running`, and nothing reaps it automatically. This is
-  durable pending storage, not exactly-once execution: inspect the row,
-  then delete it or re-enqueue by hand. Write idempotent handlers, also
+  leaves the row `running`, and nothing reaps it automatically. Call
+  `$jobs->recoverStale(900)` from a schedule: rows running longer than the
+  threshold go back to pending when they have attempts left and to failed
+  otherwise ([chapter 14](14-email.md)). This is durable pending storage,
+  not exactly-once execution, so a recovered job can run twice. Write
+  idempotent handlers, also
   because restoring a backup can resurrect pending rows whose effects
   already happened.
 - A done job's payload is cleared; the row keeps the class, status, and
