@@ -201,17 +201,45 @@ final class JobsDelayRetryTest extends TestCase
         $this->assertNotNull($this->db->one('SELECT run_at FROM jobs WHERE id = ?', [$id])['run_at']);
     }
 
-    public function test_a_missing_column_sqlstate_from_another_driver_means_legacy(): void
+    /** @return array<string, array{string}> */
+    public static function missingColumnStates(): array
     {
-        $this->db->onQuery(static function (string $sql): void {
+        return ['PostgreSQL' => ['42703'], 'MySQL' => ['42S22']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('missingColumnStates')]
+    public function test_a_missing_column_sqlstate_from_another_driver_means_legacy(string $state): void
+    {
+        $this->db->onQuery(static function (string $sql) use ($state): void {
             if (str_contains($sql, 'max_attempts FROM jobs WHERE id = 0')) {
                 $e = new \PDOException('column "run_at" does not exist');
-                $e->errorInfo = ['42703', 7, 'column "run_at" does not exist'];
+                $e->errorInfo = [$state, 7, 'column "run_at" does not exist'];
                 throw $e;
             }
         });
         $this->expectException(\LogicException::class);
         (new Jobs($this->db))->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 60);
+    }
+
+    public function test_a_recognised_legacy_schema_is_cached_so_the_probe_runs_once(): void
+    {
+        $probes = 0;
+        $this->db->onQuery(static function (string $sql) use (&$probes): void {
+            if (str_contains($sql, 'max_attempts FROM jobs WHERE id = 0')) {
+                $probes++;
+                $e = new \PDOException('no such column: run_at');
+                throw $e;
+            }
+        });
+        $jobs = new Jobs($this->db);
+        for ($i = 0; $i < 2; $i++) {
+            try {
+                $jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], delaySeconds: 60);
+                $this->fail('a legacy schema should refuse a delay');
+            } catch (\LogicException) {
+            }
+        }
+        $this->assertSame(1, $probes);
     }
 
     private function makeDueOn(Database $db, int $id): void

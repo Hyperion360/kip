@@ -164,6 +164,39 @@ its queued mail with it. The trade is operational, and it is real: no
 worker running means no mail leaves. `queue:work --once` from a
 once-per-minute cron is the smallest honest deployment.
 
+Two optional arguments delay a job or retry it when it throws:
+
+```php
+$this->jobs->enqueue(\App\Jobs\SendDigest::class, ['user_id' => $id], delaySeconds: 3600);
+$this->jobs->enqueue(\App\Jobs\SyncFeed::class, ['feed' => $url], maxAttempts: 3);
+```
+
+A retried job waits 30 seconds after its first failure, doubling each
+time up to an hour, and keeps its payload until it succeeds or runs out of
+attempts. `queue:work` prints `failed, attempt N of M, retrying at ...` on
+STDERR for each rescheduled attempt and exits 1 in `--once` mode
+([chapter 8](08-cli.md)). Retry only a job that is safe to run twice: a mail
+job that fails after the SMTP server accepted the message sends it again.
+Both arguments need three columns on `jobs`, which new apps have from their
+first migration. An app created earlier adds them with its own migration
+(`php bin/kip make:migration add_jobs_run_at_and_attempts`), then runs
+`php bin/kip migrate`:
+
+```php
+public function up(Kip\Database $db): void
+{
+    $db->query('ALTER TABLE jobs ADD COLUMN run_at TEXT');
+    $db->query('ALTER TABLE jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0');
+    $db->query('ALTER TABLE jobs ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 1');
+}
+```
+
+Without it, plain `enqueue()` works exactly as before, and a delay or
+retry request throws an error that names the migration. On PostgreSQL with
+the older schema, the first `enqueue()` with a delay or retries inside an
+open transaction fails, because the failed column probe aborts the
+transaction; run the migration first.
+
 Two rules keep the pattern safe:
 
 - **A payload is plaintext database content.** It sits in the `jobs`
@@ -223,8 +256,8 @@ failure to be a visible row instead of a log line.
 
 - **Text-only.** Every message is `text/plain; charset=utf-8`, no
   HTML email, no attachments, no multipart.
-- **No retry, and the queue is opt-in.** `send()` is synchronous,
-  bounded by the
+- **No automatic retry, and the queue is opt-in.** `send()` is synchronous and never retries itself.
+  It is bounded by the
   5-second connect/read timeouts and a 30-second whole-conversation
   deadline. The skeleton's `remind()` wraps it in `App::defer()`, which
   runs it after the response is sent: the reset email goes only to
@@ -240,8 +273,8 @@ failure to be a visible row instead of a log line.
   servers (`php -S`, Apache's module) keep the connection open until the
   script ends, so the gap returns there. Do the same with any mail you
   send only in some cases. The durable answer is the background job
-  above; a failed job row is visible and final, nothing retries it
-  automatically in this version.
+  above; a queued mail job can opt into retries with `maxAttempts`, and
+  a job that runs out of attempts leaves a failed row you can read.
 - **No email verification.** Kip has no public registration route to
   trigger one (`Auth::register()` exists as a method; the skeleton
   ships no signup form). That's a design fact, not unfinished work.
