@@ -11,9 +11,12 @@ namespace Kip;
  *
  * The value lives in a static WeakMap keyed by the instance, not in a
  * property: var_export(), (array) casts, and get_object_vars() ignore
- * __debugInfo(), and with no instance property they have nothing to print.
- * The entry disappears when the object does. Cloning is refused so a copy
- * never exists without its entry.
+ * __debugInfo(), and the only property is a non-secret object id, so they
+ * have nothing to print. The id also makes two instances compare unequal
+ * under ==, even when they hold the same value; compare plaintexts with
+ * hash_equals($expected, $secret->reveal()). The entry disappears when the
+ * object does. Cloning is refused so a copy never exists without its entry,
+ * and calling __construct() again throws because the id is readonly.
  *
  * A guard against accidents, not against code that is trying: reflection
  * can still read the static map.
@@ -23,8 +26,11 @@ final class Secret implements \JsonSerializable
     /** @var \WeakMap<Secret, string>|null */
     private static ?\WeakMap $values = null;
 
+    private readonly int $id;
+
     public function __construct(#[\SensitiveParameter] string $value)
     {
+        $this->id = spl_object_id($this);
         self::$values ??= new \WeakMap();
         self::$values[$this] = $value;
     }
@@ -39,10 +45,10 @@ final class Secret implements \JsonSerializable
     {
     }
 
-    /** @return array{value: string} */
+    /** @return array{value: string, id: int} */
     public function __debugInfo(): array
     {
-        return ['value' => '[redacted]'];
+        return ['value' => '[redacted]', 'id' => $this->id];
     }
 
     public function jsonSerialize(): never

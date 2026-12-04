@@ -40,15 +40,53 @@ final class SecretTest extends TestCase
 
     public function test_stack_trace_shows_only_the_class(): void
     {
+        $previous = ini_set('zend.exception_ignore_args', '0');
         $thrower = static function (Secret $s): never { throw new \RuntimeException('boom'); };
         try {
             $thrower(new Secret(self::PLAIN));
         } catch (\RuntimeException $e) {
             $trace = $e->getTraceAsString();
+            $this->assertStringContainsString('Object(Kip\Secret)', $trace);
             $this->assertStringNotContainsString(self::PLAIN, $trace);
             return;
         }
+        finally {
+            ini_set('zend.exception_ignore_args', (string) $previous);
+        }
         $this->fail('expected the closure to throw');
+    }
+
+    public function test_second_construct_call_throws_and_keeps_the_trace_clean(): void
+    {
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        $s = new Secret('original');
+        try {
+            $s->__construct('changed-value');
+            $this->fail('expected the second construct to throw');
+        } catch (\Error $e) {
+            $this->assertStringNotContainsString('changed-value', $e->getTraceAsString());
+            $this->assertStringNotContainsString('changed-value', (string) $e);
+        } finally {
+            ini_set('zend.exception_ignore_args', (string) $previous);
+        }
+        $this->assertSame('original', $s->reveal());
+    }
+
+    public function test_equal_values_in_different_instances_are_not_equal(): void
+    {
+        $a = new Secret('x');
+        $b = new Secret('x');
+        $this->assertFalse($a == $b);
+        $this->assertTrue($a == $a);
+        $this->assertFalse(in_array($b, [$a], false));
+        $this->assertNotSame(0, $a <=> $b);
+    }
+
+    public function test_export_and_array_cast_show_no_plaintext_beside_an_id(): void
+    {
+        $s = new Secret(self::PLAIN);
+        $this->assertStringNotContainsString(self::PLAIN, var_export($s, true));
+        $this->assertStringNotContainsString(self::PLAIN, print_r((array) $s, true));
     }
 
     public function test_string_conversion_is_an_error(): void
