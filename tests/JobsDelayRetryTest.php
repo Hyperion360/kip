@@ -408,8 +408,36 @@ final class JobsDelayRetryTest extends TestCase
         $this->assertSame(1, $probes);
     }
 
+    public function test_run_next_does_not_settle_a_row_another_worker_reclaimed(): void
+    {
+        // The handler stands in for a slow worker: while it runs, the row is
+        // recovered as stale and claimed again, so attempts moves past ours.
+        ReclaimedMidRunJob::$db = $this->db;
+        $id = $this->jobs->enqueue(ReclaimedMidRunJob::class, [], maxAttempts: 3);
+        try {
+            $this->jobs->runNext();
+            $this->fail('runNext must refuse an outcome for an attempt it no longer owns');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('no longer running on this attempt', $e->getMessage());
+        }
+        $row = $this->db->one('SELECT status, attempts FROM jobs WHERE id = ?', [$id]);
+        $this->assertSame('running', $row['status']); // the newer claim still owns it
+        $this->assertSame(2, (int) $row['attempts']);
+    }
+
     private function makeDueOn(Database $db, int $id): void
     {
         $db->query('UPDATE jobs SET run_at = ? WHERE id = ?', [gmdate('Y-m-d\TH:i:s\Z', time() - 1), $id]);
+    }
+}
+
+final class ReclaimedMidRunJob
+{
+    public static Database $db;
+
+    /** @param array<string, mixed> $payload */
+    public function handle(array $payload): void
+    {
+        self::$db->query("UPDATE jobs SET attempts = attempts + 1 WHERE status = 'running'");
     }
 }

@@ -400,8 +400,8 @@ final class Jobs
     private function nextDue(): ?array
     {
         $rows = $this->db->all(
-            'SELECT * FROM (SELECT id, job_class, payload, attempts, max_attempts FROM jobs WHERE status = ? AND run_at IS NULL ORDER BY id LIMIT 1)'
-            . ' UNION ALL SELECT * FROM (SELECT id, job_class, payload, attempts, max_attempts FROM jobs WHERE status = ? AND run_at <= ? ORDER BY run_at, id LIMIT 1)',
+            'SELECT * FROM (SELECT id, job_class, payload, attempts, max_attempts FROM jobs WHERE status = ? AND run_at IS NULL ORDER BY id LIMIT 1) AS immediate'
+            . ' UNION ALL SELECT * FROM (SELECT id, job_class, payload, attempts, max_attempts FROM jobs WHERE status = ? AND run_at <= ? ORDER BY run_at, id LIMIT 1) AS delayed',
             ['pending', 'pending', gmdate(self::UTC)]
         );
         if (count($rows) === 2 && (int) $rows[1]['id'] < (int) $rows[0]['id']) {

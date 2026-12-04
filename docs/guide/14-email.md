@@ -200,7 +200,7 @@ public function up(Kip\Database $db): void
     $db->query('ALTER TABLE jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0');
     $db->query('ALTER TABLE jobs ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 1');
     $db->query('CREATE INDEX idx_jobs_status_run_at_id ON jobs (status, run_at, id)');
-    $db->query('DROP INDEX idx_jobs_status_id');
+    $db->query('DROP INDEX idx_jobs_status_id'); // MySQL: DROP INDEX idx_jobs_status_id ON jobs
 }
 ```
 
