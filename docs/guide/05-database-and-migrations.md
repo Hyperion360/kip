@@ -77,10 +77,21 @@ SQL reaches the driver unchanged.
 
 The scanner that finds those literals and comments is deliberately small,
 and it only runs when a list parameter is present. It does not recognize
-PostgreSQL dollar-quoted strings (`$$...$$`) as literals, it does not track
-nested block comments (the first `*/` ends the comment), and it treats any
-`--` as a comment start, although MySQL requires a space after `--`. Keep a
-`?` or `:name` out of those constructs in a statement that takes a list.
+PostgreSQL dollar-quoted strings (`$$...$$`) or escape strings (`E'...'`),
+MySQL backslash-escaped quotes or `#` comments, or nested block comments
+(the first `*/` ends the comment). It treats any `--` as a comment start,
+although MySQL requires a space after `--`. A `?` or `:name` inside one of
+those constructs is misread. In positional form the call throws a count
+error. In named form the name is rewritten without an error: the bound
+values stay correct, but the literal or comment text changes. So keep list
+placeholders out of dollar-quoted strings, `E'...'` strings, backslash-escaped
+quotes, `#` comments, nested block comments, and `--` comments with no
+following space.
+
+Lists are not chunked, and each item is one bound parameter. PostgreSQL
+rejects more than 65535 parameters ("number of parameters must be between 0
+and 65535"), and SQLite 3.32+ allows 32766, so split a very long list
+yourself or load it into a temporary table.
 
 ## SQLite by default, MySQL/Postgres if you want them
 

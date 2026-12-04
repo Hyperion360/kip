@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 namespace Kip\Tests;
 
 use Kip\Database;
@@ -179,6 +181,7 @@ final class DatabaseListParamsTest extends TestCase
 
     public function test_double_question_mark_passes_through_untouched(): void
     {
+        // onQuery fires before prepare(), so the swallowed PDOException cannot hide the rewritten text.
         try {
             $this->db->all('SELECT name FROM t WHERE id IN (?) AND name <> ?? ', [[1, 2]]);
         } catch (\PDOException) {
@@ -190,12 +193,14 @@ final class DatabaseListParamsTest extends TestCase
     public function test_list_vs_list_name_collision_throws(): void
     {
         $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(':a__0');
         $this->db->all('SELECT name FROM t WHERE id IN (:a) OR id IN (:a__0)', ['a' => [1, 2], 'a__0' => [5]]);
     }
 
     public function test_colon_prefixed_scalar_collision_throws(): void
     {
         $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(':ids__0');
         $this->db->all('SELECT name FROM t WHERE id IN (:ids) OR id = :ids__0', ['ids' => [1], ':ids__0' => 2]);
     }
 
@@ -208,11 +213,19 @@ final class DatabaseListParamsTest extends TestCase
 
     public function test_a_double_colon_cast_next_to_a_named_list_is_left_alone(): void
     {
+        // onQuery fires before prepare(), so the swallowed PDOException cannot hide the rewritten text.
         try {
             $this->db->all('SELECT name FROM t WHERE id IN (:ids) AND name::text = :n', ['ids' => [1, 2], 'n' => 'a']);
         } catch (\PDOException) {
             // SQLite has no :: cast; the rewritten text is what this test pins.
         }
         $this->assertSame(['SELECT name FROM t WHERE id IN (:ids__0, :ids__1) AND name::text = :n'], $this->seen);
+    }
+
+    public function test_positional_params_with_holes_throw_a_clear_error(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('array_values()');
+        $this->db->all('SELECT name FROM t WHERE id IN (?) AND name = ?', [0 => [1, 2], 2 => 'x']);
     }
 }

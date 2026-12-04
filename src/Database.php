@@ -80,9 +80,13 @@ final class Database
      */
     private static function expandLists(string $sql, array $params): array
     {
-        return array_is_list($params)
-            ? self::expandPositional($sql, $params)
-            : self::expandNamed($sql, $params);
+        if (array_is_list($params)) {
+            return self::expandPositional($sql, $params);
+        }
+        if (array_filter(array_keys($params), 'is_string') === []) {
+            throw new \InvalidArgumentException('Positional parameters must be a list (keys 0, 1, 2, ...); use array_values() to renumber after unset().');
+        }
+        return self::expandNamed($sql, $params);
     }
 
     /**
@@ -202,6 +206,9 @@ final class Database
         $start = 0;
         $i = 0;
         while ($i < $len) {
+            // Jump to the next byte the scanner branches on: ' " ` - /
+            $i += strcspn($sql, "'\"`-/", $i);
+            if ($i >= $len) break;
             $c = $sql[$i];
             $next = $sql[$i + 1] ?? '';
             if ($c === "'" || $c === '"' || $c === '`') {
@@ -219,7 +226,7 @@ final class Database
                 $close = strpos($sql, '*/', $i + 2);
                 $end = $close === false ? $len : $close + 2;
             } else {
-                $i++;
+                $i++; // a lone - or /, ordinary code
                 continue;
             }
             if ($i > $start) $chunks[] = [true, substr($sql, $start, $i - $start)];
