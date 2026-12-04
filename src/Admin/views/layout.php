@@ -246,7 +246,9 @@ textarea{min-height:8rem}
 .kip-confirm-actions a{flex:1;min-height:48px;display:flex;align-items:center;justify-content:center;padding:12px 20px;border:1px solid var(--kip-btn-line);color:var(--kip-text);font-size:15px;font-weight:500}
 .kip-confirm-actions a:hover{border-color:var(--kip-accent);color:var(--kip-accent)}
 
-.kip-mail pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.kip-mail{max-width:44rem}
+.kip-mail h2{margin:0 0 6px;font-size:18px;font-weight:600;line-height:1.35}
+.kip-mail pre{margin:12px 0 0;font-family:var(--kip-mono);font-size:13px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
 .kip-mail pre a{text-decoration:underline}
 .kip-mail + .kip-mail{margin-top:1.5rem}
 .kip-filters{background:var(--kip-panel);border:1px solid var(--kip-line)}
