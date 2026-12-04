@@ -52,6 +52,7 @@ password and the prompt hides input ([chapter 8](08-cli.md)).
 | `/admin/update/<table>/<rowid>` | POST | update, redirect to browse |
 | `/admin/delete/<table>/<rowid>` | POST | delete, redirect to browse |
 | `/admin/logs` | GET | audit-log viewer, filters + cursor paging, read only |
+| `/admin/mail` | GET | dev-only preview of the `log` mail transport |
 | `/admin/theme` | POST | set the appearance cookie (`light`/`dark`, `auto` clears it), redirect back |
 
 Rows are addressed by SQLite **rowid**, never by primary-key value. An
@@ -161,6 +162,23 @@ sort for every filter combination. That is also why the viewer adds no
 indexes: the audit INSERT on every request stays exactly as cheap as
 before. A filter matching nothing walks the retained window once;
 retention bounds that cost.
+
+## The mail preview
+
+`/admin/mail` shows what the `log` mail transport wrote, newest first:
+recipient, subject, date, and body, with `http` and `https` links
+clickable, so you can follow a password-reset link straight from the
+panel. It reads the last 1 MiB of the file and shows at most 50
+messages; older ones stay in the file. If the newest message alone is
+larger than that window, the page says so and points you at the file.
+
+It exists only when `env` is `dev` and `mail.transport` is `log`. Anywhere
+else it answers 404, and the sidebar shows no link to it, because the log
+holds live reset tokens. It adds no query of its own; like every panel
+page it runs the shared frame's gate query and sidebar counts. The
+transport adds no escaping, so a body containing a CRLF, `----`, CRLF
+sequence reads as two messages. The transport also strips colons from
+the To and Subject headers, so `Re: Hi` appears as `Re Hi`.
 
 ## Beyond `is_admin`
 
