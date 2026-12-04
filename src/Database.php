@@ -119,12 +119,52 @@ final class Database
     }
 
     /**
+     * :ids with a list becomes :ids__0, :ids__1, ... Keys may be given with or
+     * without the leading colon, as PDO allows. The lookbehind skips :: casts.
+     *
      * @param  array<array-key, mixed> $params
      * @return array{0: string, 1: array<array-key, mixed>}
      */
     private static function expandNamed(string $sql, array $params): array
     {
-        throw new \LogicException('named list parameters arrive in the next task');
+        $lists = [];
+        $flat = [];
+        $given = [];
+        foreach ($params as $key => $value) {
+            $name = ltrim((string) $key, ':');
+            $given[$name] = true;
+            if (is_array($value)) {
+                $lists[$name] = self::checkedList(":{$name}", $value);
+            } else {
+                $flat[$key] = $value;
+            }
+        }
+        $used = [];
+        $out = '';
+        foreach (self::sqlChunks($sql) as [$isCode, $chunk]) {
+            if (!$isCode) { $out .= $chunk; continue; }
+            $out .= preg_replace_callback('/(?<![:\w]):([A-Za-z_]\w*)/', function (array $m) use ($lists, $given, &$flat, &$used): string {
+                $name = $m[1];
+                if (!isset($lists[$name])) return $m[0];
+                $used[$name] = true;
+                $names = [];
+                foreach ($lists[$name] as $i => $item) {
+                    $expanded = "{$name}__{$i}";
+                    if (isset($given[$expanded])) {
+                        throw new \InvalidArgumentException("Expanding :{$name} would create :{$expanded}, which is already a parameter; rename one of them.");
+                    }
+                    $flat[":{$expanded}"] = $item;
+                    $names[] = ":{$expanded}";
+                }
+                return implode(', ', $names);
+            }, $chunk);
+        }
+        foreach (array_keys($lists) as $name) {
+            if (!isset($used[$name])) {
+                throw new \InvalidArgumentException("List parameter :{$name} does not appear in the SQL.");
+            }
+        }
+        return [$out, $flat];
     }
 
     /**

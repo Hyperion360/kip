@@ -90,4 +90,42 @@ final class DatabaseListParamsTest extends TestCase
         $this->assertSame('c', $this->db->one('SELECT name FROM t WHERE id IN (?)', [[3]])['name'] ?? null);
         $this->assertSame(2, $this->db->query('DELETE FROM t WHERE id IN (?)', [[1, 2]])->rowCount());
     }
+
+    public function test_named_list_expands(): void
+    {
+        $rows = $this->db->all('SELECT name FROM t WHERE id IN (:ids) AND name <> :skip ORDER BY id', ['ids' => [1, 2, 3], 'skip' => 'b']);
+        $this->assertSame(['a', 'c'], self::names($rows));
+        $this->assertSame(['SELECT name FROM t WHERE id IN (:ids__0, :ids__1, :ids__2) AND name <> :skip ORDER BY id'], $this->seen);
+    }
+
+    public function test_named_key_may_carry_its_colon(): void
+    {
+        $rows = $this->db->all('SELECT name FROM t WHERE id IN (:ids)', [':ids' => [4]]);
+        $this->assertSame(['d'], self::names($rows));
+    }
+
+    public function test_named_placeholder_inside_a_literal_is_left_alone(): void
+    {
+        $rows = $this->db->all("SELECT name, ':ids' AS q FROM t WHERE id IN (:ids)", ['ids' => [1]]);
+        $this->assertSame(':ids', $rows[0]['q']);
+    }
+
+    public function test_a_longer_name_sharing_a_prefix_is_not_rewritten(): void
+    {
+        $rows = $this->db->all('SELECT name FROM t WHERE id IN (:id) OR name = :idname', ['id' => [1], 'idname' => 'c']);
+        $this->assertSame(['a', 'c'], self::names($rows));
+    }
+
+    public function test_named_list_missing_from_the_sql_throws(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(':ids');
+        $this->db->all('SELECT name FROM t WHERE id = :id', ['id' => 1, 'ids' => [1]]);
+    }
+
+    public function test_expanded_name_colliding_with_a_given_key_throws(): void // threat model: silent rebinding
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->db->all('SELECT name FROM t WHERE id IN (:ids) OR id = :ids__0', ['ids' => [1], 'ids__0' => 2]);
+    }
 }
