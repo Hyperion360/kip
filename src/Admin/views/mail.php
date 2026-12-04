@@ -14,5 +14,5 @@
   <pre><?php foreach ($msg['parts'] as [$text, $isLink]): ?><?php if ($isLink): ?><a href="<?= $this->e($text) ?>"><?= $this->e($text) ?></a><?php else: ?><?= $this->e($text) ?><?php endif; ?><?php endforeach; ?></pre>
 </article>
 <?php endforeach; ?>
-<p>Showing the newest <?= $this->e((string) count($messages)) ?>. Older messages stay in the file.</p>
+<p>Showing the newest <?= $this->e((string) count($messages)) ?><?= $capped ? '. Older messages stay in the file.' : '.' ?></p>
 <?php endif; ?>

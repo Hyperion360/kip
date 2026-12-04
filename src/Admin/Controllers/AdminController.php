@@ -407,7 +407,7 @@ final class AdminController
         if ($path === null) {
             return new Response("The mail preview needs env 'dev' and mail.transport 'log' with a log_path: see the admin guide chapter.", 404);
         }
-        return $this->render('mail', ['inspect' => 'mail', 'messages' => self::readMailLog($path), 'logPath' => $path]);
+        return $this->render('mail', ['inspect' => 'mail', 'messages' => $messages = self::readMailLog($path), 'capped' => count($messages) >= self::MAIL_SHOWN, 'logPath' => $path]);
     }
 
     /** The configured log path when the preview is allowed, else null. Config only: no query, no request input. */
@@ -441,9 +441,10 @@ final class AdminController
         fclose($fh);
         $chunks = explode("\r\n----\r\n", $raw);
         array_pop($chunks); // text after the last separator: empty, or a write in progress
-        if ($start > 0) array_shift($chunks); // began mid-message
+        if ($start > 0) array_shift($chunks); // the first chunk is possibly cut by the tail start: drop it rather than show half
         $messages = [];
         foreach (array_reverse(array_slice($chunks, -self::MAIL_SHOWN)) as $chunk) {
+            $chunk = self::scrubUtf8($chunk);
             [$head, $body] = array_pad(explode("\r\n\r\n", $chunk, 2), 2, '');
             $headers = [];
             foreach (explode("\r\n", $head) as $line) {
@@ -458,6 +459,20 @@ final class AdminController
             ];
         }
         return $messages;
+    }
+
+    /**
+     * Replace invalid UTF-8 bytes with U+FFFD, so the view's escaping (which
+     * returns '' for invalid input) still shows the valid text. Plain PCRE:
+     * the framework requires no mbstring.
+     */
+    private static function scrubUtf8(string $text): string
+    {
+        return (string) preg_replace(
+            '/(?:[\x00-\x7F]|[\xC2-\xDF][\x80-\xBF]|\xE0[\xA0-\xBF][\x80-\xBF]|[\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}|\xED[\x80-\x9F][\x80-\xBF]|\xF0[\x90-\xBF][\x80-\xBF]{2}|[\xF1-\xF3][\x80-\xBF]{3}|\xF4[\x80-\x8F][\x80-\xBF]{2})(*SKIP)(*FAIL)|./s',
+            "\u{FFFD}",
+            $text
+        );
     }
 
     /**

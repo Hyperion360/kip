@@ -150,10 +150,36 @@ final class MailPreviewTest extends TestCase
 
     public function test_query_string_cannot_choose_the_file(): void
     {
-        $this->send('a@example.com', 'Mine', 'b');
-        $body = $this->client()->actingAs(1)->get('/admin/mail', ['path' => '/etc/passwd', 'log_path' => '/etc/passwd', 'file' => '/etc/passwd'])->body;
-        $this->assertStringContainsString('Mine', $body);
-        $this->assertStringNotContainsString('root:x:0:0', $body);
+        $canary = tempnam(sys_get_temp_dir(), 'kip-canary-');
+        file_put_contents($canary, "To: x@example.com\r\nSubject: KIP-CANARY-7f3a\r\n\r\nKIP-CANARY-7f3a\r\n----\r\n");
+        try {
+            $this->send('a@example.com', 'Mine', 'b');
+            $body = $this->client()->actingAs(1)->get('/admin/mail', ['path' => $canary, 'log_path' => $canary, 'file' => $canary])->body;
+            $this->assertStringContainsString('Mine', $body);
+            $this->assertStringNotContainsString('KIP-CANARY-7f3a', $body);
+        } finally {
+            @unlink($canary);
+        }
+    }
+
+    public function test_invalid_utf8_is_replaced_and_the_valid_text_still_shows(): void
+    {
+        $this->send('a@example.com', "Caf\xC3 subject", "visible \xC3 text and caf\xC3\xA9");
+        $body = $this->client()->actingAs(1)->get('/admin/mail')->body;
+        $this->assertStringContainsString('visible', $body);
+        $this->assertStringContainsString('subject', $body);
+        $this->assertStringContainsString("caf\u{E9}", $body);
+        $this->assertStringContainsString("\u{FFFD}", $body);
+    }
+
+    public function test_older_messages_note_appears_only_when_capped(): void
+    {
+        $this->send('a@example.com', 'Only', 'b');
+        $this->assertStringNotContainsString('Older messages stay in the file', $this->client()->actingAs(1)->get('/admin/mail')->body);
+        for ($i = 0; $i < 50; $i++) {
+            $this->send('a@example.com', "More {$i}.", 'b');
+        }
+        $this->assertStringContainsString('Older messages stay in the file', $this->client()->actingAs(1)->get('/admin/mail')->body);
     }
 
     public function test_sidebar_links_to_it_only_when_available(): void
