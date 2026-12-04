@@ -1,0 +1,164 @@
+<?php // tests/Admin/MailPreviewTest.php
+namespace Kip\Tests\Admin;
+
+use Kip\App;
+use Kip\Database;
+use Kip\Mailer;
+use Kip\Testing\TestClient;
+use PHPUnit\Framework\TestCase;
+
+final class MailPreviewTest extends TestCase
+{
+    private string $logPath;
+
+    protected function setUp(): void
+    {
+        $this->logPath = tempnam(sys_get_temp_dir(), 'kip-mail-');
+    }
+
+    protected function tearDown(): void
+    {
+        @unlink($this->logPath);
+    }
+
+    /** @param array<string, mixed> $over */
+    private function client(array $over = []): TestClient
+    {
+        $app = new App($over + [
+            'env' => 'dev',
+            'db' => ['dsn' => 'sqlite::memory:'],
+            'admin' => ['enabled' => true],
+            'mail' => ['transport' => 'log', 'log_path' => $this->logPath, 'from' => 'noreply@localhost'],
+            'controller_namespace' => 'Kip\\Tests\\Fixtures\\Controllers\\',
+            'views' => dirname(__DIR__) . '/Fixtures/views',
+        ]);
+        $db = $app->container->make(Database::class);
+        $db->query('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT UNIQUE, password_hash TEXT, is_admin INTEGER NOT NULL DEFAULT 0)');
+        $db->query("INSERT INTO users (email, password_hash, is_admin) VALUES ('admin@x.com', 'h', 1), ('user@x.com', 'h', 0)");
+        return new TestClient($app);
+    }
+
+    private function send(string $to, string $subject, string $body): void
+    {
+        (new Mailer(['transport' => 'log', 'log_path' => $this->logPath]))->send($to, $subject, $body);
+    }
+
+    public function test_guest_is_redirected_to_login(): void
+    {
+        $res = $this->client()->get('/admin/mail');
+        $this->assertSame(302, $res->status);
+        $this->assertSame('/auth/login', $res->headers['Location'] ?? null);
+    }
+
+    public function test_non_admin_gets_403(): void
+    {
+        $this->assertSame(403, $this->client()->actingAs(2)->get('/admin/mail')->status);
+    }
+
+    public function test_production_env_returns_404(): void
+    {
+        $res = $this->client(['env' => 'prod'])->actingAs(1)->get('/admin/mail');
+        $this->assertSame(404, $res->status);
+        $this->assertStringContainsString("'dev'", $res->body);
+    }
+
+    public function test_non_log_transport_returns_404(): void
+    {
+        $res = $this->client(['mail' => ['transport' => 'smtp', 'host' => 'localhost']])->actingAs(1)->get('/admin/mail');
+        $this->assertSame(404, $res->status);
+    }
+
+    public function test_messages_show_newest_first_with_recipient_and_subject(): void
+    {
+        $this->send('a@example.com', 'First', 'one');
+        $this->send('b@example.com', 'Second', 'two');
+        $res = $this->client()->actingAs(1)->get('/admin/mail');
+        $this->assertSame(200, $res->status);
+        $this->assertLessThan(strpos($res->body, 'First'), strpos($res->body, 'Second'));
+        $this->assertStringContainsString('b@example.com', $res->body);
+    }
+
+    public function test_empty_or_missing_log_says_so(): void
+    {
+        unlink($this->logPath);
+        $res = $this->client()->actingAs(1)->get('/admin/mail');
+        $this->assertSame(200, $res->status);
+        $this->assertStringContainsString('No mail has been sent yet.', $res->body);
+    }
+
+    public function test_empty_log_file_says_so(): void
+    {
+        file_put_contents($this->logPath, '');
+        $res = $this->client()->actingAs(1)->get('/admin/mail');
+        $this->assertStringContainsString('No mail has been sent yet.', $res->body);
+    }
+
+    public function test_a_write_in_progress_is_not_shown(): void
+    {
+        $this->send('a@example.com', 'Done', 'complete');
+        file_put_contents($this->logPath, "To: b@example.com\r\nSubject: Half\r\n\r\npart", FILE_APPEND);
+        $body = $this->client()->actingAs(1)->get('/admin/mail')->body;
+        $this->assertStringContainsString('Done', $body);
+        $this->assertStringNotContainsString('Half', $body);
+    }
+
+    public function test_link_stops_before_trailing_punctuation(): void
+    {
+        $this->send('a@example.com', 'Reset', "Open it (https://example.com/auth/reset/t1). Or https://example.com/a, then stop.");
+        $body = $this->client()->actingAs(1)->get('/admin/mail')->body;
+        $this->assertStringContainsString('href="https://example.com/auth/reset/t1"', $body);
+        $this->assertStringContainsString('href="https://example.com/a"', $body);
+    }
+
+    public function test_subject_and_body_are_escaped(): void
+    {
+        $this->send('a@example.com', '<img src=x onerror=alert(1)>', "<script>alert(2)</script>");
+        $body = $this->client()->actingAs(1)->get('/admin/mail')->body;
+        $this->assertStringNotContainsString('<img src=x', $body);
+        $this->assertStringNotContainsString('<script>alert(2)', $body);
+        $this->assertStringContainsString('&lt;script&gt;alert(2)&lt;/script&gt;', $body);
+    }
+
+    public function test_only_http_links_become_anchors(): void
+    {
+        $this->send('a@example.com', 'Reset', "Reset: http://localhost:8080/auth/reset/abc123?x=1&y=2\njavascript:alert(1)\nhttps://example.com/\"onmouseover=x");
+        $body = $this->client()->actingAs(1)->get('/admin/mail')->body;
+        $this->assertStringContainsString('<a href="http://localhost:8080/auth/reset/abc123?x=1&amp;y=2">', $body);
+        $this->assertStringNotContainsString('href="javascript:', $body);
+        $this->assertStringNotContainsString('"onmouseover', $body);
+    }
+
+    public function test_reads_only_the_tail_of_a_large_log(): void
+    {
+        $this->send('old@example.com', 'Ancient', str_repeat('x', 2 * 1024 * 1024));
+        $this->send('new@example.com', 'Recent', 'fresh');
+        $body = $this->client()->actingAs(1)->get('/admin/mail')->body;
+        $this->assertStringContainsString('Recent', $body);
+        $this->assertStringNotContainsString('Ancient', $body);
+    }
+
+    public function test_shows_at_most_fifty_messages(): void
+    {
+        for ($i = 1; $i <= 55; $i++) {
+            $this->send('a@example.com', "Message {$i}.", 'b');
+        }
+        $body = $this->client()->actingAs(1)->get('/admin/mail')->body;
+        $this->assertStringContainsString('Message 55.', $body);
+        $this->assertStringContainsString('Message 6.', $body);
+        $this->assertStringNotContainsString('Message 5.', $body);
+    }
+
+    public function test_query_string_cannot_choose_the_file(): void
+    {
+        $this->send('a@example.com', 'Mine', 'b');
+        $body = $this->client()->actingAs(1)->get('/admin/mail?path=/etc/passwd&log_path=/etc/passwd&file=/etc/passwd')->body;
+        $this->assertStringContainsString('Mine', $body);
+        $this->assertStringNotContainsString('root:', $body);
+    }
+
+    public function test_sidebar_links_to_it_only_when_available(): void
+    {
+        $this->assertStringContainsString('href="/admin/mail"', $this->client()->actingAs(1)->get('/admin')->body);
+        $this->assertStringNotContainsString('href="/admin/mail"', $this->client(['env' => 'prod'])->actingAs(1)->get('/admin')->body);
+    }
+}
