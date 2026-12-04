@@ -68,7 +68,8 @@ style, and the hard invariants (every feature works with scripting
 disabled, enhancement scripts are vanilla and dependency-free, the
 performance contract from [chapter 15](15-performance-contract.md), no
 dependencies). Rules in a file the agent re-reads beat rules you repeat in
-chat.
+chat. The skeleton ships a starting AGENTS.md with Kip's app-level rules;
+extend it rather than starting from a blank file.
 
 Track phases in a file the agent updates: a table of phases, plan
 documents, commits, and QA verdicts. Agents drift less when the state of
