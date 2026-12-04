@@ -98,6 +98,23 @@ final class JobsDelayRetryTest extends TestCase
         $this->assertSame('done', $this->db->one('SELECT status FROM jobs WHERE id = ?', [$id])['status']);
     }
 
+    public function test_a_stale_retry_never_requeues_another_workers_live_claim(): void
+    {
+        $id = $this->jobs->enqueue(Fixtures\Jobs\FailingJob::class, [], maxAttempts: 3);
+        // While this attempt runs, an operator resets the row and a second
+        // worker claims it again: still running, but on a newer attempt.
+        $this->db->exec("CREATE TRIGGER reclaimed AFTER UPDATE OF status ON jobs WHEN NEW.status = 'running' AND NEW.attempts = 1 BEGIN UPDATE jobs SET attempts = 2 WHERE id = NEW.id; END");
+        try {
+            $this->jobs->runNext();
+            $this->fail('expected the stale retry write to throw');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('retry could be scheduled', $e->getMessage());
+            $this->assertStringContainsString('fails on purpose', $e->getMessage(), 'the job\'s own failure must survive the miss');
+        }
+        $row = $this->db->one('SELECT status, attempts FROM jobs WHERE id = ?', [$id]);
+        $this->assertSame(['running', 2], [$row['status'], (int) $row['attempts']]);
+    }
+
     public function test_the_last_attempt_fails_terminally(): void
     {
         $id = $this->jobs->enqueue(Fixtures\Jobs\FailingJob::class, [], maxAttempts: 2);
@@ -126,6 +143,17 @@ final class JobsDelayRetryTest extends TestCase
         $this->assertSame('done', $row['status']);
         $this->assertNull($row['error']);
         $this->assertNull($row['payload']);
+    }
+
+    public function test_a_retryable_job_that_succeeds_first_time_is_done_and_not_requeued(): void
+    {
+        $id = $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], maxAttempts: 3);
+        $row = $this->jobs->runNext();
+        $this->assertSame('done', $row['status']);
+        $this->assertNull($row['error']);
+        $this->assertNull($row['payload']);
+        $this->assertSame(1, (int) $this->db->one('SELECT attempts FROM jobs WHERE id = ?', [$id])['attempts']);
+        $this->assertNull($this->jobs->runNext());
     }
 
     /** @return array<string, array{0: int, 1: int}> */
