@@ -1,0 +1,1 @@
+Added: Database::query(), all(), and one() expand a list parameter into one bound placeholder per item, so WHERE id IN (?) takes [[1, 2, 3]]; positional and named parameters both work, and an empty list throws

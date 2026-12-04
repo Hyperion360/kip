@@ -55,6 +55,33 @@ transaction is open, never issuing a savepoint with no transaction to
 live in. In app code, prefer `transactionDepth()` over
 `PDO::inTransaction()` for the same reason.
 
+### Lists in a query
+
+Pass a list as one parameter and Kip expands it into one bound placeholder
+per item:
+
+```php
+$posts = $db->all('SELECT * FROM posts WHERE id IN (?)', [[3, 7, 9]]);
+// runs: SELECT * FROM posts WHERE id IN (?, ?, ?) with 3, 7, 9 bound
+
+$posts = $db->all('SELECT * FROM posts WHERE author_id IN (:ids)', ['ids' => $authorIds]);
+```
+
+Every item is bound, never pasted into the SQL. An empty list throws, since
+`IN ()` is a syntax error on MySQL and Postgres: return early when you have
+nothing to look up. Items must be strings, numbers, booleans, or null. A
+`?` or `:name` inside a quoted string or a comment is left alone; write
+quotes inside a literal by doubling them (`'it''s'`), since a
+backslash-escaped quote is not recognized. Without a list parameter, your
+SQL reaches the driver unchanged.
+
+The scanner that finds those literals and comments is deliberately small,
+and it only runs when a list parameter is present. It does not recognize
+PostgreSQL dollar-quoted strings (`$$...$$`) as literals, it does not track
+nested block comments (the first `*/` ends the comment), and it treats any
+`--` as a comment start, although MySQL requires a space after `--`. Keep a
+`?` or `:name` out of those constructs in a statement that takes a list.
+
 ## SQLite by default, MySQL/Postgres if you want them
 
 `Database`'s constructor takes a PDO DSN string directly:
