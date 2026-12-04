@@ -8,7 +8,7 @@ Kip's user guide is at https://github.com/Hyperion360/kip/tree/main/docs/guide.
 
 - `php bin/kip` lists every command.
 - `php bin/kip serve` runs the dev server on localhost:8080.
-- `php bin/kip migrate` applies pending migrations; `php bin/kip rollback` undoes the last batch.
+- `php bin/kip migrate` applies pending migrations; `php bin/kip rollback` undoes the last batch. Rollback can drop tables and their data: use it in local development only, never against a database with real data.
 - `php bin/kip make:migration <label> [--feature=<Name>]` creates a numbered migration in `app/migrations/`.
 - `php bin/kip make:controller <Name>` creates a controller and its view.
 - `php bin/kip make:feature <Name>` creates a feature folder with its own controller, view, migrations, and tests.
@@ -24,14 +24,15 @@ Kip's user guide is at https://github.com/Hyperion360/kip/tree/main/docs/guide.
   logs database and session validation on `#[Auth]` pages; see
   https://github.com/Hyperion360/kip/blob/main/docs/guide/15-performance-contract.md.
 - Writes in one action happen inside one transaction
-  (`$db->begin()` ... `$db->commit()`).
+  (`$db->begin()` ... `$db->commit()`, and `$db->rollBack()` if anything throws).
 - Every feature works with JavaScript turned off. Scripts may enhance a
   page, never be required to read, navigate, or submit.
 - Bind every value: `$db->query('... WHERE id = ?', [$id])`. Never build SQL
   by concatenating input.
 - Escape every value in a view with `$this->e($value)`.
-- Mark state-changing actions `#[Post]` (or `#[Put]`, `#[Delete]`) and pages
-  that need a signed-in user `#[Auth]`. A form on an `#[Auth]` route submits
+- Mark every action a form submits `#[Post]`. `#[Put]` and `#[Delete]` are
+  for JSON API endpoints only, because HTML forms cannot send them. Mark
+  pages that need a signed-in user `#[Auth]`. A form on an `#[Auth]` route submits
   the token from `$session->csrfToken()` as `_token`. A guest form needs no
   token: the kernel checks same origin, so do not hand-roll a CSRF check
   (https://github.com/Hyperion360/kip/blob/main/docs/guide/06-security.md).
@@ -42,6 +43,8 @@ Kip's user guide is at https://github.com/Hyperion360/kip/tree/main/docs/guide.
 - Controllers: `app/src/Controllers/<Name>Controller.php`. The URL
   `/posts/show/7` calls `PostsController::show('7')`.
 - Views: `app/views/<controller>/<action>.php`, layout in `app/views/layout.php`.
+- Features: `app/Features/<Name>/`, created by `make:feature`, holds the
+  controller, `views/`, `migrations/`, and `Tests/`.
 - Migrations: `app/migrations/NNN_description.php`, never edited after they
   have run anywhere; add a new one instead.
 - Configuration: `config.php`. Secrets come from the environment, never
@@ -52,7 +55,11 @@ Kip's user guide is at https://github.com/Hyperion360/kip/tree/main/docs/guide.
 - Drive pages in-process with `Kip\Testing\TestClient`: it runs the full
   request cycle with CSRF and `#[Auth]`, no server needed. See
   https://github.com/Hyperion360/kip/blob/main/docs/guide/11-testing.md.
+- Add one query-budget test per page shape, counting queries with
+  `Database::onQuery`; assert the status first. See
+  https://github.com/Hyperion360/kip/blob/main/docs/guide/15-performance-contract.md.
 - A form that fails validation re-renders with status 422 and its errors;
   test both the 422 and the success redirect.
-- Before calling work done, run the test suite and load the changed pages
+- Before calling work done, run the test suite (the skeleton ships no phpunit setup; see the phpunit.xml
+  section of the testing chapter above) and load the changed pages
   in the dev server.
