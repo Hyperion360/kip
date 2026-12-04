@@ -5,7 +5,11 @@
   <h1>Sent mail</h1>
 </header>
 <?php if ($messages === []): ?>
+<?php if ($older): ?>
+<p>The newest message is larger than the 1 MiB preview window. Read the log file directly.</p>
+<?php else: ?>
 <p>No mail has been sent yet.</p>
+<?php endif; ?>
 <?php else: ?>
 <?php foreach ($messages as $msg): ?>
 <article class="kip-mail">
@@ -14,5 +18,5 @@
   <pre><?php foreach ($msg['parts'] as [$text, $isLink]): ?><?php if ($isLink): ?><a href="<?= $this->e($text) ?>"><?= $this->e($text) ?></a><?php else: ?><?= $this->e($text) ?><?php endif; ?><?php endforeach; ?></pre>
 </article>
 <?php endforeach; ?>
-<p>Showing the newest <?= $this->e((string) count($messages)) ?><?= $capped ? '. Older messages stay in the file.' : '.' ?></p>
+<p>Showing the newest <?= $this->e((string) count($messages)) ?><?= $older ? '. Older messages stay in the file.' : '.' ?></p>
 <?php endif; ?>

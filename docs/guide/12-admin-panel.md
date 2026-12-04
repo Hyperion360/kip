@@ -169,7 +169,8 @@ retention bounds that cost.
 recipient, subject, date, and body, with `http` and `https` links
 clickable, so you can follow a password-reset link straight from the
 panel. It reads the last 1 MiB of the file and shows at most 50
-messages; older ones stay in the file.
+messages; older ones stay in the file. If the newest message alone is
+larger than that window, the page says so and points you at the file.
 
 It exists only when `env` is `dev` and `mail.transport` is `log`. Anywhere
 else it answers 404, and the sidebar shows no link to it, because the log

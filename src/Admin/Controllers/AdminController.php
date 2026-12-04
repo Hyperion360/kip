@@ -407,7 +407,8 @@ final class AdminController
         if ($path === null) {
             return new Response("The mail preview needs env 'dev' and mail.transport 'log' with a log_path: see the admin guide chapter.", 404);
         }
-        return $this->render('mail', ['inspect' => 'mail', 'messages' => $messages = self::readMailLog($path), 'capped' => count($messages) >= self::MAIL_SHOWN, 'logPath' => $path]);
+        [$messages, $older] = self::readMailLog($path);
+        return $this->render('mail', ['inspect' => 'mail', 'messages' => $messages, 'older' => $older, 'logPath' => $path]);
     }
 
     /** The configured log path when the preview is allowed, else null. Config only: no query, no request input. */
@@ -425,16 +426,18 @@ final class AdminController
      * Parse the tail of a log-transport file into messages, newest first.
      * Mailer::toLog() writes headers, a blank line, the body, then a line of
      * four dashes. Reading starts at most MAIL_TAIL_BYTES from the end; a
-     * message cut by that start is dropped rather than shown half.
+     * message cut by that start is dropped rather than shown half. The second
+     * element says whether older material exists: the tail was truncated, or
+     * more than MAIL_SHOWN complete messages were in it.
      *
-     * @return list<array{to: string, subject: string, date: string, parts: list<array{0: string, 1: bool}>}>
+     * @return array{0: list<array{to: string, subject: string, date: string, parts: list<array{0: string, 1: bool}>}>, 1: bool}
      */
     private static function readMailLog(string $path): array
     {
         $size = is_file($path) ? (int) filesize($path) : 0;
-        if ($size === 0) return [];
+        if ($size === 0) return [[], false];
         $fh = fopen($path, 'rb');
-        if ($fh === false) return [];
+        if ($fh === false) return [[], false];
         $start = max(0, $size - self::MAIL_TAIL_BYTES);
         fseek($fh, $start);
         $raw = (string) stream_get_contents($fh);
@@ -442,6 +445,7 @@ final class AdminController
         $chunks = explode("\r\n----\r\n", $raw);
         array_pop($chunks); // text after the last separator: empty, or a write in progress
         if ($start > 0) array_shift($chunks); // the first chunk is possibly cut by the tail start: drop it rather than show half
+        $older = $start > 0 || count($chunks) > self::MAIL_SHOWN;
         $messages = [];
         foreach (array_reverse(array_slice($chunks, -self::MAIL_SHOWN)) as $chunk) {
             $chunk = self::scrubUtf8($chunk);
@@ -458,7 +462,7 @@ final class AdminController
                 'parts' => self::linkParts($body),
             ];
         }
-        return $messages;
+        return [$messages, $older];
     }
 
     /**

@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 final class MailPreviewTest extends TestCase
 {
     private string $logPath;
+    private Database $db;
 
     protected function setUp(): void
     {
@@ -32,7 +33,7 @@ final class MailPreviewTest extends TestCase
             'controller_namespace' => 'Kip\\Tests\\Fixtures\\Controllers\\',
             'views' => dirname(__DIR__) . '/Fixtures/views',
         ]);
-        $db = $app->container->make(Database::class);
+        $db = $this->db = $app->container->make(Database::class);
         $db->query('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT UNIQUE, password_hash TEXT, is_admin INTEGER NOT NULL DEFAULT 0)');
         $db->query("INSERT INTO users (email, password_hash, is_admin) VALUES ('admin@x.com', 'h', 1), ('user@x.com', 'h', 0)");
         return new TestClient($app);
@@ -172,14 +173,83 @@ final class MailPreviewTest extends TestCase
         $this->assertStringContainsString("\u{FFFD}", $body);
     }
 
-    public function test_older_messages_note_appears_only_when_capped(): void
+    public function test_older_messages_note_is_absent_for_exactly_fifty_messages(): void
     {
-        $this->send('a@example.com', 'Only', 'b');
-        $this->assertStringNotContainsString('Older messages stay in the file', $this->client()->actingAs(1)->get('/admin/mail')->body);
         for ($i = 0; $i < 50; $i++) {
-            $this->send('a@example.com', "More {$i}.", 'b');
+            $this->send('a@example.com', "Exact {$i}.", 'b');
+        }
+        $body = $this->client()->actingAs(1)->get('/admin/mail')->body;
+        $this->assertStringContainsString('Exact 0.', $body);
+        $this->assertStringNotContainsString('Older messages stay in the file', $body);
+    }
+
+    public function test_older_messages_note_appears_beyond_fifty_messages(): void
+    {
+        for ($i = 0; $i < 51; $i++) {
+            $this->send('a@example.com', "Over {$i}.", 'b');
         }
         $this->assertStringContainsString('Older messages stay in the file', $this->client()->actingAs(1)->get('/admin/mail')->body);
+    }
+
+    public function test_older_messages_note_appears_when_the_tail_was_truncated(): void
+    {
+        $this->send('old@example.com', 'Ancient', str_repeat('x', 2 * 1024 * 1024));
+        $this->send('new@example.com', 'Recent', 'fresh');
+        $this->send('new@example.com', 'Newer', 'fresh');
+        $body = $this->client()->actingAs(1)->get('/admin/mail')->body;
+        $this->assertStringContainsString('Newer', $body);
+        $this->assertStringContainsString('Older messages stay in the file', $body);
+    }
+
+    public function test_a_single_message_over_the_window_gets_a_true_empty_state(): void
+    {
+        $this->send('a@example.com', 'Huge', str_repeat('x', 2 * 1024 * 1024));
+        $body = $this->client()->actingAs(1)->get('/admin/mail')->body;
+        $this->assertStringNotContainsString('No mail has been sent yet.', $body);
+        $this->assertStringContainsString('The newest message is larger than the 1 MiB preview window. Read the log file directly.', $body);
+    }
+
+    public function test_scrubber_replaces_overlong_and_surrogate_sequences(): void
+    {
+        $this->send('a@example.com', "Over\xC0\x80long and sur\xED\xA0\x80rogate", "keep \xC0\x80 this \xED\xA0\x80 text");
+        $body = $this->client()->actingAs(1)->get('/admin/mail')->body;
+        $this->assertStringContainsString("keep \u{FFFD}\u{FFFD} this \u{FFFD}\u{FFFD}\u{FFFD} text", $body);
+        $this->assertStringContainsString("Over\u{FFFD}\u{FFFD}long and sur\u{FFFD}\u{FFFD}\u{FFFD}rogate", $body);
+    }
+
+    public function test_mail_page_runs_the_same_queries_as_the_admin_index(): void
+    {
+        $this->send('a@example.com', 'Q', 'b');
+        // The kernel installs its own onQuery tap for every request and detaches it after, so a
+        // test tap never sees a request's queries. Count at the PDO prepare() instead: the same
+        // file database, reached through a counting connection swapped into the Database.
+        $file = tempnam(sys_get_temp_dir(), 'kip-mailq-');
+        try {
+            $client = $this->client(['db' => ['dsn' => 'sqlite:' . $file]]);
+            $pdo = new class ('sqlite:' . $file) extends \PDO {
+                public int $prepared = 0;
+                public function prepare(string $query, array $options = []): \PDOStatement|false
+                {
+                    $this->prepared++;
+                    return parent::prepare($query, $options);
+                }
+            };
+            $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+            $pdo->setAttribute(\PDO::ATTR_DEFAULT_FETCH_MODE, \PDO::FETCH_ASSOC);
+            (new \ReflectionProperty(Database::class, 'pdo'))->setValue($this->db, $pdo);
+            $client->actingAs(1);
+            $pdo->prepared = 0;
+            $this->assertSame(200, $client->get('/admin')->status);
+            $index = $pdo->prepared;
+            $pdo->prepared = 0;
+            $this->assertSame(200, $client->get('/admin/mail')->status);
+            $this->assertGreaterThan(0, $index);
+            $this->assertSame($index, $pdo->prepared);
+        } finally {
+            @unlink($file);
+            @unlink($file . '-wal');
+            @unlink($file . '-shm');
+        }
     }
 
     public function test_sidebar_links_to_it_only_when_available(): void
