@@ -310,12 +310,13 @@ textarea{min-height:8rem}
 
 /* phone touch targets: every form control, button, and standalone link is at least 44px tall */
 @media (max-width:799px){
-  .kip-brand{min-height:44px;align-items:center}
+  .kip-brand{min-height:44px;flex-wrap:wrap;align-content:center} /* the line centers in the 44px box; the logo and tag keep their shared baseline */
   .kip-card-name{display:block;line-height:44px;min-width:44px}
   input[type=text],input[type=password],input[type=number],select,
   .kip-filters-form select,.kip-filters-form input[type=text],.kip-filters-form input[type=number]{min-height:44px}
   .kip-btn-ghost,.kip-btn-solid,.kip-text-link,.kip-tab,.kip-cancel,.kip-submit,.kip-filters-actions button,.kip-filters-actions a{display:inline-flex;align-items:center;min-height:44px}
-  .kip-crumb a{display:inline-flex;align-items:center;min-height:44px}
+  .kip-crumb{align-items:center;column-gap:10px}
+  .kip-crumb a{display:inline-flex;align-items:center;min-height:44px;margin-block:-12px} /* a 44px tap area that takes no extra room: the trail stays one compact line */
 }
   </style>
 </head>

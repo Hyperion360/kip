@@ -138,6 +138,20 @@ final class AdminContrastTokensTest extends TestCase
         $this->assertMatchesRegularExpression('#@media \(max-width:799px\)\{[^@]*\.kip-btn-solid[^}]*min-height:44px#', self::$css);
     }
 
+    public function test_breadcrumb_targets_grow_without_breaking_the_trail_onto_two_lines(): void
+    {
+        // the links get a 44px tap area, but negative block margins keep it out of the
+        // layout, so the links, separators, and current page stay on one centered line
+        $this->assertStringContainsString('.kip-crumb{align-items:center;column-gap:10px}', self::$css);
+        $this->assertStringContainsString('.kip-crumb a{display:inline-flex;align-items:center;min-height:44px;margin-block:-12px}', self::$css);
+    }
+
+    public function test_brand_keeps_its_logo_and_tag_on_one_baseline(): void
+    {
+        $this->assertStringContainsString('.kip-brand{min-height:44px;flex-wrap:wrap;align-content:center}', self::$css);
+        $this->assertStringNotContainsString('.kip-brand{min-height:44px;align-items:center}', self::$css);
+    }
+
     public function test_short_card_names_still_make_a_44px_wide_target(): void
     {
         $this->assertStringContainsString('.kip-card-name{display:block;line-height:44px;min-width:44px}', self::$css);
