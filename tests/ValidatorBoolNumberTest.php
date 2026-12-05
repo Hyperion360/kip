@@ -156,6 +156,8 @@ final class ValidatorBoolNumberTest extends TestCase
             'number with int' => [['number', 'int']],
             'number with email' => [['number', 'email']],
             'number with in' => [['number', 'in:1,2']],
+            'present without bool' => [['present']],
+            'present with int' => [['present', 'int']],
         ];
     }
 
@@ -172,5 +174,33 @@ final class ValidatorBoolNumberTest extends TestCase
         $form = Validator::check(['a' => true, 'b' => 9.99], ['a' => [], 'b' => ['int']]);
         $this->assertSame('A must be text.', $form->error('a'));
         $this->assertSame('B must be a whole number.', $form->error('b'));
+    }
+
+    public function test_present_bool_must_be_sent_but_either_value_passes(): void
+    {
+        $rules = ['notify' => ['present', 'bool']];
+        $this->assertSame(['notify' => false], Validator::check(['notify' => false], $rules)->values());
+        $this->assertSame(['notify' => true], Validator::check(['notify' => true], $rules)->values());
+        $this->assertSame(['notify' => false], Validator::check(['notify' => '0'], $rules)->values(), 'a hidden 0 input before the checkbox counts as sent');
+        $this->assertSame('Notify is required.', Validator::check([], $rules)->error('notify'));
+        $this->assertSame('Notify is required.', Validator::check(['notify' => null], $rules)->error('notify'), 'JSON null is not a value');
+    }
+
+    public function test_present_still_refuses_a_non_bool(): void
+    {
+        $this->assertSame('Notify must be true or false.', Validator::check(['notify' => 'maybe'], ['notify' => ['present', 'bool']])->error('notify'));
+    }
+
+    public function test_an_unchecked_checkbox_without_present_still_reads_false(): void
+    {
+        // the form case the flag must not break: no key at all
+        $this->assertSame(['notify' => false], Validator::check([], ['notify' => ['bool']])->values());
+    }
+
+    public function test_present_and_required_together_mean_sent_and_true(): void
+    {
+        $rules = ['terms' => ['present', 'required', 'bool']];
+        $this->assertSame('Terms is required.', Validator::check([], $rules)->error('terms'));
+        $this->assertSame('Terms must be accepted.', Validator::check(['terms' => false], $rules)->error('terms'));
     }
 }

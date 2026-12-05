@@ -153,8 +153,8 @@ public function store(): Response
 
 The form view reads `errors` and `old` in place of `post`.
 
-The rules are `required`, `int`, `number`, `bool`, `email`, `min:N`,
-`max:N`, and `in:a,b,c`. Every value is trimmed; an empty optional field
+The rules are `required`, `present`, `int`, `number`, `bool`, `email`,
+`min:N`, `max:N`, and `in:a,b,c`. Every value is trimmed; an empty optional field
 becomes `null` and skips its other rules; an `int` field arrives as an
 integer. `min` and `max` count characters for text and compare the number
 for `int` and `number` fields;
@@ -176,7 +176,12 @@ the value. A `bool` field takes JSON `true` or `false`, or the text `1`,
 `on`, `true`, or `yes` for true and `0`, `off`, `false`, or `no` for false
 (any case). An unchecked checkbox sends nothing, so a missing or empty bool
 field is `false`, and `required` on a bool field means it must be true
-("Terms must be accepted."). A bool field takes no other rule, a number
+("Terms must be accepted."). A JSON API that must hear true or false adds
+`present`: a missing or null field then fails with "Notify is required.",
+and either value passes. On an HTML form, put
+`<input type="hidden" name="notify" value="0">` before the checkbox so an
+unchecked box still sends a value. A bool field takes no other rule but
+`required` and `present`, a number
 field takes no `int`, `email`, or `in`, and `old()` holds `1` for a true
 bool so the form can re-check the box. Use a whole-number `int` field in
 cents for money: a float cannot hold every decimal exactly.

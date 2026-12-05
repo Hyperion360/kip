@@ -12,15 +12,16 @@ namespace Kip;
  * number fields as float, bool fields as true or false.
  * Undeclared input never reaches values(), so a client cannot add columns.
  *
- * Rules: required, int, number, bool, email, min:N, max:N, in:a,b,c. min and
- * max count characters for text and compare the value for int and number
- * fields. A bool field takes no other rule but required, which means it must
- * be true. One error per field: the first check that fails. No rule touches
- * the database.
+ * Rules: required, present, int, number, bool, email, min:N, max:N, in:a,b,c.
+ * min and max count characters for text and compare the value for int and
+ * number fields. A bool field takes no other rule but required, which means
+ * it must be true, and present, which means the key must be sent with either
+ * value; present is valid on a bool field only. One error per field: the
+ * first check that fails. No rule touches the database.
  */
 final class Validator
 {
-    private const FLAGS = ['required', 'int', 'number', 'bool', 'email'];
+    private const FLAGS = ['required', 'present', 'int', 'number', 'bool', 'email'];
     private const TRUE_WORDS = ['1', 'on', 'true', 'yes'];
     private const FALSE_WORDS = ['', '0', 'off', 'false', 'no'];
     private const SIZES = ['min', 'max'];
@@ -52,6 +53,12 @@ final class Validator
             $label = $labels[$field] ?? ucfirst(str_replace('_', ' ', $field));
             $raw = $input[$field] ?? null;
             if (isset($parsed['bool'])) {
+                if (isset($parsed['present']) && $raw === null) {
+                    // an API that must say true or false, never leave it out
+                    $old[$field] = '';
+                    $errors[$field] = "{$label} is required.";
+                    continue;
+                }
                 [$old[$field], $outcome] = self::checkBool($label, $raw, isset($parsed['required']));
                 is_bool($outcome) ? $values[$field] = $outcome : $errors[$field] = $outcome;
                 continue;
@@ -149,7 +156,7 @@ final class Validator
                 default => false,
             };
             if (!$ok) {
-                throw new \InvalidArgumentException("Rule '{$rule}' on field '{$field}' is not valid; Kip\\Validator knows required, int, number, bool, email, min:N, max:N, and in:a,b,c.");
+                throw new \InvalidArgumentException("Rule '{$rule}' on field '{$field}' is not valid; Kip\\Validator knows required, present, int, number, bool, email, min:N, max:N, and in:a,b,c.");
             }
             if (isset($parsed[$name])) {
                 throw new \InvalidArgumentException("Rule '{$name}' appears twice on field '{$field}'.");
@@ -169,6 +176,9 @@ final class Validator
                     throw new \InvalidArgumentException("Field '{$field}' cannot combine '{$type}' with '{$other}'.");
                 }
             }
+        }
+        if (isset($parsed['present']) && !isset($parsed['bool'])) {
+            throw new \InvalidArgumentException("Rule 'present' on field '{$field}' needs 'bool'; on other fields 'required' already means the value must be sent.");
         }
         if (isset($parsed['min'], $parsed['max']) && (int) $parsed['min'] > (int) $parsed['max']) {
             throw new \InvalidArgumentException("Field '{$field}' has min:{$parsed['min']} greater than max:{$parsed['max']}.");
