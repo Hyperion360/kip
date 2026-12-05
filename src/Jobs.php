@@ -287,10 +287,7 @@ final class Jobs
                 }
                 $error = "worker stopped mid-job: running since {$row['ran_at']}, recovered after {$runningForSeconds}s";
                 if ($scheduling && (int) $row['attempts'] < (int) $row['max_attempts']) {
-                    $counts['requeued'] += $this->db->query(
-                        'UPDATE jobs SET status = ?, error = ?, run_at = ? WHERE id = ? AND status = ? AND attempts = ?',
-                        ['pending', $error, gmdate(self::UTC), $row['id'], 'running', $row['attempts']]
-                    )->rowCount(); // 0 when a worker finished it after the read
+                    $counts['requeued'] += $this->requeue((int) $row['id'], $error, (int) $row['attempts'], time()); // 0 when a worker finished it after the read
                 } else {
                     $counts['failed'] += $this->db->query('UPDATE jobs SET status = ?, error = ? WHERE id = ? AND status = ?', ['failed', $error, $row['id'], 'running'])->rowCount();
                 }
@@ -303,15 +300,20 @@ final class Jobs
         return $counts;
     }
 
+    /** Back to pending at $runAt, fenced on the attempt this caller saw still running; returns the rows written (0 or 1). */
+    private function requeue(int $id, string $error, int $attempts, int $runAt): int
+    {
+        return $this->db->query(
+            'UPDATE jobs SET status = ?, error = ?, run_at = ? WHERE id = ? AND status = ? AND attempts = ?',
+            ['pending', $error, gmdate(self::UTC, $runAt), $id, 'running', $attempts]
+        )->rowCount();
+    }
+
     /** Put this worker's failed attempt (still running, same attempt count) back in the queue: pending, error kept, payload kept, run_at pushed out by the backoff. */
     private function reschedule(int $id, string $error, int $attempts): void
     {
         $wait = min(self::RETRY_CAP_SECONDS, (int) (self::RETRY_BASE_SECONDS * 2 ** min($attempts - 1, 20)));
-        $stmt = $this->db->query(
-            'UPDATE jobs SET status = ?, error = ?, run_at = ? WHERE id = ? AND status = ? AND attempts = ?',
-            ['pending', $error, gmdate(self::UTC, time() + $wait), $id, 'running', $attempts]
-        );
-        if ($stmt->rowCount() !== 1) {
+        if ($this->requeue($id, $error, $attempts, time() + $wait) !== 1) {
             // Gone, finished, or claimed again by another worker: reopening
             // it could run it twice. Keep the job's own failure in the message,
             // since the row could not store it.
