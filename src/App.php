@@ -22,6 +22,8 @@ final class App
     private bool $deferFallbackArmed = false;
     /** @var array<string, \Closure> named authorization policies, registered once per App via policy() */
     private array $policies = [];
+    /** @var (\Closure(Request): ?Response)|null app hook for requests that match no route, set once via notFound() */
+    private ?\Closure $notFoundHandler = null;
 
     /** @param array<string, mixed> $config */
     public function __construct(private array $config, ?Session $session = null)
@@ -225,6 +227,39 @@ final class App
         }
     }
 
+    /**
+     * Register an explicit pattern route, checked before convention routing:
+     * `$app->route('/blog/<slug>', PostController::class, 'show')`. Literal
+     * segments may contain dots ('/sitemap.xml'). See Router::route().
+     *
+     * @param class-string $controller
+     */
+    public function route(string $pattern, string $controller, string $action = 'index'): void
+    {
+        $this->router->route($pattern, $controller, $action);
+    }
+
+    /**
+     * Register the hook for requests that match no route: paths the convention
+     * grammar skips (dots, capitals) and plain unknown paths alike. The handler
+     * receives the Request and returns a Response (a legacy-URL redirect, say)
+     * or null to fall through to the standard 404. It runs after routing fails
+     * and after the rate limiter, before the 404 is built; it does not run for
+     * matched routes or for 405s, except the guest wrong-verb case the
+     * guest_verb_mismatch_as_404 option answers as an unknown path. It sees
+     * every verb and decides for itself.
+     * One handler per App; a second registration is an error.
+     *
+     * @param callable(Request): ?Response $handler
+     */
+    public function notFound(callable $handler): void
+    {
+        if ($this->notFoundHandler !== null) {
+            throw new \LogicException('A not-found handler is already registered; there is one per App');
+        }
+        $this->notFoundHandler = \Closure::fromCallable($handler);
+    }
+
     /** Read-only config access for app code (base_url etc.). */
     public function config(string $key, mixed $default = null): mixed
     {
@@ -400,13 +435,13 @@ final class App
             // plain body matches the framework's other error responses;
             // Retry-After says when the window resets.
             if ($this->rateLimit !== null && !in_array($request->method, ['GET', 'HEAD'], true)) {
-                $retryAfter = $this->rateLimit->check($request->path, $request->ip);
+                $retryAfter = $this->rateLimit->check($request->path, $request->ip, routed: $this->router->hasRouteFor($request->path));
                 if ($retryAfter !== null) {
                     return new Response('Too many requests', 429, ['Retry-After' => (string) $retryAfter]);
                 }
             }
             $match = $this->router->match($request);
-            if ($match === null) return new Response('Page not found', 404);
+            if ($match === null) return $this->notFoundResponse($request);
             // Review 1A + 7A: request state (Request AND Session) lives in a
             // per-request scope, never the long-lived container, worker-mode
             // guarantee (D7). The boot Session alone would go stale under a
@@ -471,13 +506,34 @@ final class App
             return new Response((string) $result);
         } catch (\Kip\Routing\MethodNotAllowedException $e) {
             // A guest learns nothing about a gated route: the same redirect a right-verb request gets.
-            if ($e->requiresAuth && !$this->authSessionValid($active)) return Response::redirect('/auth/login');
+            if ($e->requiresAuth && !$this->authSessionValid($active)) {
+                if ($this->config['guest_verb_mismatch_as_404'] ?? false) {
+                    // Opt-in: the guest gets exactly what an unknown path gets, hook included.
+                    try {
+                        return $this->notFoundResponse($request);
+                    } catch (\Throwable $inner) {
+                        return $this->errorResponse($inner, $request);
+                    }
+                }
+                return Response::redirect('/auth/login');
+            }
             return (new Response('Method not allowed', 405))->withHeader('Allow', $e->getMessage()); // review 9A
         } catch (\Throwable $e) {
             return $this->errorResponse($e, $request);
         } finally {
             if ($db !== null && $db->transactionDepth() > $depth) $db->rollBackToDepth($depth);
         }
+    }
+
+    /** The app's not-found hook gets the first word; null (or no hook) is the standard 404. */
+    private function notFoundResponse(Request $request): Response
+    {
+        /** @var mixed $response userland code: trust the declared type only after checking it */
+        $response = $this->notFoundHandler !== null ? ($this->notFoundHandler)($request) : null;
+        if ($response !== null && !$response instanceof Response) {
+            throw new \LogicException('The not-found handler must return ?Response, got ' . get_debug_type($response));
+        }
+        return $response ?? new Response('Page not found', 404);
     }
 
     /**

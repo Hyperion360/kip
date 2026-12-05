@@ -162,7 +162,7 @@ fetches the post's comments, once the `comments` table actually exists.
 Querying it now would throw, since the table isn't there yet.
 
 **How it works:** `Router::match()` (`src/Routing/Router.php`) turns a URL
-into `Class::method(args)` by convention, no route table to maintain.
+into `Class::method(args)` by convention, with no route to register.
 `/posts/show/3` splits into `posts` (StudlyCase → `PostsController`),
 `show` (the method name), and `3` (the first positional argument). The
 constructor's typed parameters (`Database $db`, `View $view`, `Session

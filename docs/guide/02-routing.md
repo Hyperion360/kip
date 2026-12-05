@@ -1,8 +1,10 @@
 # 2. Routing
 
-Kip has no route table. Every URL maps to a controller method by
-convention. `Kip\Routing\Router::match()` (`src/Routing/Router.php`) is
-the entire implementation, about 40 lines.
+Every URL maps to a controller method by convention, so most apps never
+write a route. For the URLs convention cannot express, such as
+`/sitemap.xml` or `/blog/<slug>`, register a [pattern route](#pattern-routes),
+which is checked first. `Kip\Routing\Router::match()`
+(`src/Routing/Router.php`) is the entire implementation.
 
 ## The convention
 
@@ -223,10 +225,92 @@ too few (fewer than the method's *required* parameters) both 404. A method
 with an optional parameter (`function show(string $id, string $tab = 'main')`)
 accepts either one or two trailing segments.
 
+## Pattern routes
+
+Convention cannot express `/blog/<slug>`, a top-level `/<slug>` page, or a
+dotted file name like `/sitemap.xml`. Register those explicitly with
+`App::route()` (or `Router::route()`); registered routes are checked before
+convention matching:
+
+```php
+$app->route('/sitemap.xml', FeedController::class, 'sitemap');
+$app->route('/blog/<slug>', PostController::class, 'show');
+$app->route('/<slug>', PageController::class, 'show');
+```
+
+A literal segment is lowercase letters and digits with single `-`, `_` or `.`
+separators, so `sitemap.xml` is legal. A `<name>` segment matches one segment
+in the convention grammar (lowercase letters, digits, single `-` or `_`) and
+arrives as a positional string argument, left to right. The first registered
+route that matches wins, so list specific patterns before broad ones
+(`/sitemap.xml` before `/<slug>`). Pattern routes are checked before
+convention routes, so a broad pattern such as `/<slug>` shadows single-segment
+convention controllers like `/posts`, and it makes a POST to an unknown
+single-segment path answer 405 instead of 404. Registration fails loudly on a bad
+pattern, an unknown controller or action, or a parameter count the action
+cannot accept.
+
+The target action is read exactly like a convention action: `#[Post]` and the
+other verb attributes, `#[Auth]`, `#[Json]`, `#[CrossSite]`, the 405 on a
+wrong verb, and HEAD served by GET. The login gate, CSRF check, and rate
+limiter run unchanged. A POST to a dotted pattern route is counted by the
+rate limiter's `'*'` fallback, which the convention grammar would otherwise
+skip. The fallback counts by the request's first path segment, so a pattern
+route that begins with a parameter (say `/<slug>`) is counted under each
+request's own segment, not under one bucket for the route. A path no pattern
+matches goes to convention matching untouched, and dots stay a 404 there.
+
+## Handling unmatched paths
+
+Dotted and capitalised paths such as `/old.html` or `/About` never reach
+convention matching, so an application cannot redirect legacy URLs from a
+controller. `App::notFound()` is the hook for that. It takes one callable that
+receives the `Request` and returns a `Response`, or `null` to fall through to
+the standard 404:
+
+```php
+$app->notFound(function (Request $request): ?Response {
+    return match ($request->path) {
+        '/old.html', '/About' => Response::redirect('/about', 301),
+        default => null,
+    };
+});
+```
+
+The handler runs for any request that matches no route, after routing fails
+and before the 404 is built. It does not run for a matched route or for a 405,
+with one exception: with `guest_verb_mismatch_as_404` on, a guest's wrong-verb
+request to a gated route goes through the hook, because that option answers it
+as an unknown path.
+The rate limiter runs first, as for any request, and the response leaves
+through the same path as every other, so headers added to responses apply to
+it. The handler sees every verb (GET, HEAD, POST and the rest) and decides for
+itself; a redirect is usually right for GET and HEAD only. Register it once per
+`App`; a second call throws `LogicException`. An exception thrown by the
+handler becomes the standard 500, and a return value that is neither `Response`
+nor `null` is a `LogicException`.
+
+### Hiding gated routes from anonymous callers
+
+By default an anonymous request to a gated route (`#[Auth]`) with an
+unsupported verb gets the login redirect, and a logged-in caller gets a 405
+with an `Allow` header. Either answer differs from an unknown path, so a
+caller can tell that the route exists. Set `'guest_verb_mismatch_as_404' => true`
+in the app config to answer that anonymous request exactly as an unknown path
+is answered: the `App::notFound()` hook if one is registered, else the standard
+404 with no `Allow` header. The default is `false` and nothing changes unless
+you opt in.
+
+The trade-off: an anonymous browser that mistypes the verb on a gated route
+(a GET to a POST-only action) sees a 404 instead of being sent to log in, and
+the gated route's GET behaviour (the login redirect) still differs from a 404,
+so this closes the verb-mismatch signal only. Logged-in callers and routes
+that are not gated keep the 405.
+
 ## How it works
 
 `Router::match(Request $request): ?RouteMatch` returns `null` on a 404
-(handled by `App::process()` as `new Response('Page not found', 404)`),
+(handled by `App::process()`: the `App::notFound()` hook if one is registered, else `new Response('Page not found', 404)`),
 throws `MethodNotAllowedException` on a verb mismatch (caught by
 `App::process()` and turned into the 405), or returns a `RouteMatch`, the
 resolved class, method, args, and whether `#[Auth]` was present. `App`
