@@ -1,8 +1,10 @@
 # 2. Routing
 
-Kip has no route table. Every URL maps to a controller method by
-convention. `Kip\Routing\Router::match()` (`src/Routing/Router.php`) is
-the entire implementation, about 40 lines.
+Every URL maps to a controller method by convention, so most apps never
+write a route. For the URLs convention cannot express, such as
+`/sitemap.xml` or `/blog/<slug>`, register a [pattern route](#pattern-routes),
+which is checked first. `Kip\Routing\Router::match()`
+(`src/Routing/Router.php`) is the entire implementation.
 
 ## The convention
 
