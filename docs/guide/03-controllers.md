@@ -187,7 +187,7 @@ bool so the form can re-check the box. Use a whole-number `int` field in
 cents for money: a float cannot hold every decimal exactly.
 
 Each field gets one message, from the first check it fails, in the order
-required, int, number, email, min, max, in, such as "Title is required." Pass a
+present, required, int, number, email, min, max, in, such as "Title is required." Pass a
 third argument to rename a field in messages:
 `['email_address' => 'Your email']`. Branch on the keys of `errors()`,
 not on the message text, which may change.

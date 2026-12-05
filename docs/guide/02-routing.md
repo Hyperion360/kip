@@ -206,7 +206,7 @@ the form field carries.
 For tests, `TestClient::postJson()` posts a JSON body with that header;
 see [chapter 11](11-testing.md). To publish these routes as a
 machine-readable document, `kip openapi` does it from these same
-conventions ([chapter 8](08-cli.md)).
+conventions ([chapter 8](08-cli.md)); it covers convention routes.
 
 ## HEAD requests
 
@@ -245,10 +245,15 @@ arrives as a positional string argument, left to right. The first registered
 route that matches wins, so list specific patterns before broad ones
 (`/sitemap.xml` before `/<slug>`). Pattern routes are checked before
 convention routes, so a broad pattern such as `/<slug>` shadows single-segment
-convention controllers like `/posts`, and it makes a POST to an unknown
-single-segment path answer 405 instead of 404. Registration fails loudly on a bad
+convention controllers like `/posts` and the framework's `/admin` panel index
+(a two-parameter pattern such as `/<a>/<b>` would capture `/auth/login`), and
+it makes a POST to an unknown single-segment path answer 405 instead of 404. Registration fails loudly on a bad
 pattern, an unknown controller or action, or a parameter count the action
 cannot accept.
+
+`kip openapi` lists convention routes only; pattern routes registered with
+`App::route()` do not appear, and a convention path a pattern shadows is still
+listed.
 
 The target action is read exactly like a convention action: `#[Post]` and the
 other verb attributes, `#[Auth]`, `#[Json]`, `#[CrossSite]`, the 405 on a
@@ -257,8 +262,9 @@ limiter run unchanged. A POST to a dotted pattern route is counted by the
 rate limiter's `'*'` fallback, which the convention grammar would otherwise
 skip. The fallback counts by the request's first path segment, so a pattern
 route that begins with a parameter (say `/<slug>`) is counted under each
-request's own segment, not under one bucket for the route. A path no pattern
-matches goes to convention matching untouched, and dots stay a 404 there.
+request's own segment, not under one bucket for the route. Start a pattern
+route that accepts POST with a literal segment if it needs its own rate limit.
+A path no pattern matches goes to convention matching untouched, and dots stay a 404 there.
 
 ## Handling unmatched paths
 

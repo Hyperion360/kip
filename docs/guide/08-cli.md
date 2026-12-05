@@ -422,7 +422,9 @@ conventions the router uses at runtime: controller segments, lowercased
 action paths, required parameters, verb attributes, `#[Auth]` (as
 `x-kip-auth`), and `#[Json]` (as an `application/json` response). No new
 dependency; the generator (`src/OpenApi.php`) is plain reflection over
-your controller files.
+your controller files. `kip openapi` lists convention routes only; pattern
+routes registered with `App::route()` do not appear, and a convention path a
+pattern shadows is still listed.
 
 ```
 $ php bin/kip openapi

@@ -120,8 +120,8 @@ final class Router
     /**
      * True when a registered pattern matches the path (any verb). The rate
      * limiter asks this so a dotted literal path, which the convention grammar
-     * (PATH) refuses, is still counted under its own bucket instead of
-     * slipping past the '*' fallback.
+     * (PATH) refuses, is still counted by the '*' fallback instead of
+     * slipping past it.
      */
     public function hasRouteFor(string $path): bool
     {

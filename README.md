@@ -84,7 +84,7 @@ The included features are the batteries, and every one is on by default and
 removable by deleting its `config.php` key. Absence means off.
 
 - **Convention routing**: `/controller/action/args` from class names; a
-  machine-readable routing table comes free.
+  machine-readable routing table for convention routes comes free.
 - **Auth**: login/logout with session-ID regeneration, password epochs
   (changing a password revokes every prior session), login throttling,
   split reset-token rate buckets, timing-equalized responses, and password
