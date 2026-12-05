@@ -69,6 +69,49 @@ final class MailPreviewTest extends TestCase
         $this->assertSame(404, $res->status);
     }
 
+    /** @return array<string, array{string}> */
+    public static function publicBaseUrls(): array
+    {
+        return [
+            'real domain' => ['https://example.com'],
+            'lookalike' => ['https://localhost.example.com'],
+            'public ip' => ['http://203.0.113.9'],
+            'lan ip' => ['http://192.168.1.20:8080'],
+            'no host' => ['not a url'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('publicBaseUrls')]
+    public function test_a_public_base_url_returns_404_even_on_dev(string $baseUrl): void
+    {
+        $this->send('a@x.com', 'Reset your password', 'http://localhost/auth/reset/tok');
+        $res = $this->client(['base_url' => $baseUrl])->actingAs(1)->get('/admin/mail');
+        $this->assertSame(404, $res->status);
+        $this->assertStringNotContainsString('auth/reset/tok', $res->body);
+        $this->assertStringContainsString('base_url', $res->body);
+        // the sidebar shares mailLogPath(), so the link goes too
+        $this->assertStringNotContainsString('href="/admin/mail"', $this->client(['base_url' => $baseUrl])->actingAs(1)->get('/admin')->body);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function localBaseUrls(): array
+    {
+        return [
+            'localhost' => ['http://localhost:8080'],
+            'loopback v4' => ['http://127.0.0.1:8000'],
+            'loopback v6' => ['http://[::1]:8080'],
+            'dot localhost' => ['http://blog.localhost'],
+            'dot test' => ['https://blog.test'],
+            'uppercase' => ['http://LOCALHOST'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('localBaseUrls')]
+    public function test_a_local_base_url_shows_the_preview(string $baseUrl): void
+    {
+        $this->assertSame(200, $this->client(['base_url' => $baseUrl])->actingAs(1)->get('/admin/mail')->status);
+    }
+
     public function test_messages_show_newest_first_with_recipient_and_subject(): void
     {
         $this->send('a@example.com', 'First', 'one');

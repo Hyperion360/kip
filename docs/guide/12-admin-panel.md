@@ -172,12 +172,10 @@ panel. It reads the last 1 MiB of the file and shows at most 50
 messages; older ones stay in the file. If the newest message alone is
 larger than that window, the page says so and points you at the file.
 
-It exists only when `env` is `dev` and `mail.transport` is `log`. Anywhere
+It exists only when `env` is `dev`, `mail.transport` is `log`, and `base_url` names this machine (`localhost`, a `*.localhost` or `*.test` name, or a loopback address). Anywhere
 else it answers 404, and the sidebar shows no link to it, because the log
 holds live reset tokens. The page says so in a warning above the
-messages. The gate is configuration, not location: a server left on
-`dev` with the `log` transport shows these links to every admin, so
-set `env` to `production` on any shared or public host. It adds no
+messages. The `base_url` check is a second lock: a deployed server normally sets its real domain there, since emailed links and the OAuth redirect URI are built from it, so the preview stays off even if `env` was left on `dev`. It cannot help a server that never set `base_url`, so keep `env` off `dev` on any shared or public host. It adds no
 query of its own; like every panel
 page it runs the shared frame's gate query and sidebar counts. The
 transport adds no escaping, so a body containing a CRLF, `----`, CRLF

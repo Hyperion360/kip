@@ -398,7 +398,7 @@ final class AdminController
     /**
      * Dev-only preview of the log mail transport: the newest messages in
      * mail.log, links clickable. The log holds live reset tokens, so the page
-     * exists only when env is 'dev' AND the transport is 'log'. The file path
+     * exists only when env is 'dev', the transport is 'log', and base_url names this machine. The file path
      * comes from config alone; nothing in the request can choose it.
      */
     #[Auth]
@@ -407,7 +407,7 @@ final class AdminController
         if ($r = $this->deny()) return $r;
         $path = $this->mailLogPath();
         if ($path === null) {
-            return new Response("The mail preview needs env 'dev' and mail.transport 'log' with a log_path: see the admin guide chapter.", 404);
+            return new Response("The mail preview needs env 'dev', mail.transport 'log' with a log_path, and a base_url on localhost, *.localhost, *.test, or a loopback address: see the admin guide chapter.", 404);
         }
         [$messages, $older] = self::readMailLog($path);
         return $this->render('mail', ['inspect' => 'mail', 'messages' => $messages, 'older' => $older, 'logPath' => $path, 'windowMiB' => intdiv(self::MAIL_TAIL_BYTES, 1048576)]);
@@ -420,8 +420,21 @@ final class AdminController
         if ($this->app->config('env') !== 'dev' || !is_array($mail) || ($mail['transport'] ?? 'log') !== 'log') {
             return null;
         }
+        if (!self::isLocalBaseUrl((string) $this->app->config('base_url', 'http://localhost:8080'))) {
+            return null; // a server left on dev in production still has its real domain here
+        }
         $path = $mail['log_path'] ?? null;
         return is_string($path) && $path !== '' ? $path : null;
+    }
+
+    /** Whether base_url names this machine: localhost, *.localhost, *.test, or a loopback address. */
+    private static function isLocalBaseUrl(string $url): bool
+    {
+        $host = strtolower(trim((string) parse_url($url, PHP_URL_HOST), '[]'));
+        if ($host === '') return false;
+        if ($host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.test')) return true;
+        if (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) return $host === '::1';
+        return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false && str_starts_with($host, '127.');
     }
 
     /**
