@@ -67,7 +67,21 @@ final class JobsPlanTest extends TestCase
                 $this->assertStringNotContainsString('TEMP B-TREE', $line, "{$q}\n" . implode("\n", $plan));
             }
         }
+        // SQLite accepts any alias, so name the ones MySQL or PostgreSQL would
+        // refuse: "AS delayed" once broke every MySQL claim with a syntax error.
+        preg_match_all('/\bAS\s+(\w+)/i', $all, $aliases);
+        $this->assertNotSame([], $aliases[1], 'the claim read names its derived tables');
+        foreach ($aliases[1] as $alias) {
+            $this->assertNotContains(strtolower($alias), self::RESERVED, "alias {$alias} is a reserved word on MySQL or PostgreSQL");
+        }
     }
+
+    /** Reserved on MySQL 8 or PostgreSQL 16 and plausible as a table alias. */
+    private const RESERVED = ['delayed', 'current', 'range', 'rank', 'row', 'rows', 'window', 'order', 'group', 'key', 'keys',
+        'limit', 'offset', 'user', 'all', 'any', 'both', 'case', 'check', 'default', 'desc', 'do', 'end', 'from', 'grant',
+        'high_priority', 'low_priority', 'lag', 'lead', 'leading', 'trailing', 'match', 'natural', 'new', 'old', 'outer',
+        'primary', 'read', 'release', 'returning', 'schema', 'select', 'session_user', 'some', 'table', 'to', 'union',
+        'unique', 'usage', 'using', 'when', 'where', 'with', 'write'];
 }
 
 final class PlanQuietJob

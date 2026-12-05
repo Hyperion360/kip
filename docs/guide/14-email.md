@@ -196,7 +196,7 @@ first migration. An app created earlier adds them with its own migration
 ```php
 public function up(Kip\Database $db): void
 {
-    $db->query('ALTER TABLE jobs ADD COLUMN run_at TEXT');
+    $db->query('ALTER TABLE jobs ADD COLUMN run_at TEXT'); // MySQL: VARCHAR(20), see below
     $db->query('ALTER TABLE jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0');
     $db->query('ALTER TABLE jobs ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 1');
     $db->query('CREATE INDEX idx_jobs_status_run_at_id ON jobs (status, run_at, id)');
@@ -209,8 +209,11 @@ are waiting; the old `(status, id)` index is no longer used once the
 columns exist. Due jobs run in id order among immediate jobs, and in
 due-time order among delayed ones.
 
-Keep `run_at` as `TEXT`: it holds a fixed-width UTC string and is compared
+Keep `run_at` as text: it holds a fixed-width UTC string and is compared
 as text, so a `DATETIME` or `TIMESTAMP` column would break the comparison.
+On MySQL, declare it `VARCHAR(20)` instead of `TEXT`, because MySQL refuses
+to index a `TEXT` column without a prefix length; `status` needs a
+`VARCHAR` type there for the same reason.
 
 Without the migration, plain `enqueue()` works exactly as before, and a delay
 or retry request throws an error that names the migration. On PostgreSQL with
