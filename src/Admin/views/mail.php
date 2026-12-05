@@ -4,6 +4,7 @@
   <p class="kip-kicker"><?= $this->e(basename($logPath)) ?> · development only</p>
   <h1>Sent mail</h1>
 </header>
+<p class="kip-warn" role="note"><strong>These links are live.</strong> A password-reset link here signs in as that user, and every admin who can open this page can follow it. Keep <code>env</code> on <code>dev</code> only on your own machine.</p>
 <?php if ($messages === []): ?>
 <?php if ($older): ?>
 <p class="kip-empty">The newest message is larger than the <?= $this->e((string) $windowMiB) ?> MiB preview window. Read the log file directly.</p>

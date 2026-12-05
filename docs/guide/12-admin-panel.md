@@ -174,7 +174,11 @@ larger than that window, the page says so and points you at the file.
 
 It exists only when `env` is `dev` and `mail.transport` is `log`. Anywhere
 else it answers 404, and the sidebar shows no link to it, because the log
-holds live reset tokens. It adds no query of its own; like every panel
+holds live reset tokens. The page says so in a warning above the
+messages. The gate is configuration, not location: a server left on
+`dev` with the `log` transport shows these links to every admin, so
+set `env` to `production` on any shared or public host. It adds no
+query of its own; like every panel
 page it runs the shared frame's gate query and sidebar counts. The
 transport adds no escaping, so a body containing a CRLF, `----`, CRLF
 sequence reads as two messages. The transport also strips colons from
