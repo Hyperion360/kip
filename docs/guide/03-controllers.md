@@ -153,19 +153,33 @@ public function store(): Response
 
 The form view reads `errors` and `old` in place of `post`.
 
-The rules are `required`, `int`, `email`, `min:N`, `max:N`, and
-`in:a,b,c`. Every value is trimmed; an empty optional field becomes `null`
-and skips its other rules; an `int` field arrives as an integer. `min` and
-`max` count characters for text and compare the number for `int` fields;
+The rules are `required`, `int`, `number`, `bool`, `email`, `min:N`,
+`max:N`, and `in:a,b,c`. Every value is trimmed; an empty optional field
+becomes `null` and skips its other rules; an `int` field arrives as an
+integer. `min` and `max` count characters for text and compare the number
+for `int` and `number` fields;
 N is a whole number, zero or more, and `min` may not exceed `max`.
 An `int` field accepts a whole number with no leading zeros, within
 PHP's integer range: `007`, `1e3`, and `5.0` fail. `email` follows PHP's
 `FILTER_VALIDATE_EMAIL`, which refuses non-ASCII addresses.
 
-Input must be text or a whole number. A JSON boolean or decimal fails
-with "must be text." (or "must be a whole number." on an `int` field),
-and a list or object fails with "must be a single value." Items in
-`in:a,b,c` may not have spaces around them.
+Input must be text or a whole number unless the field says otherwise. A
+JSON boolean or decimal fails with "must be text." (or "must be a whole
+number." on an `int` field, "must be a number." on a `number` field), and a
+list or object fails with "must be a single value." Items in `in:a,b,c` may
+not have spaces around them.
+
+Two rules accept the other JSON types. A `number` field takes a JSON
+number or text such as `9.99` or `-0.5` and arrives as a float; `1e3`,
+`1,5`, and `.5` fail with "must be a number.", and `min` and `max` compare
+the value. A `bool` field takes JSON `true` or `false`, or the text `1`,
+`on`, `true`, or `yes` for true and `0`, `off`, `false`, or `no` for false
+(any case). An unchecked checkbox sends nothing, so a missing or empty bool
+field is `false`, and `required` on a bool field means it must be true
+("Terms must be accepted."). A bool field takes no other rule, a number
+field takes no `int`, `email`, or `in`, and `old()` holds `1` for a true
+bool so the form can re-check the box. Use a whole-number `int` field in
+cents for money: a float cannot hold every decimal exactly.
 
 Each field gets one message, from the first check it fails, in the order
 required, int, email, min, max, in, such as "Title is required." Pass a
