@@ -265,8 +265,9 @@ lets PDO throw. At the `App::process()` boundary they all become
 - **No middleware.** Cross-cutting concerns: CSRF, caching,
   logging. Are kernel code in `App` that you read, not layers you
   order.
-- **No route table, no DSL.** Routing is a filesystem convention
-  plus verb/auth attributes.
+- **No routing DSL.** Routing is a filesystem convention plus
+  verb/auth attributes; the few URLs convention cannot express are
+  registered as plain pattern routes (`App::route()`), checked first.
 - **No event system**, beyond the single purpose-built
   `Database::onQuery()` tap the page cache uses.
 - **No inheritance seams.** Every class is `final` (the abstract
