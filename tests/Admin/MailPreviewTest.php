@@ -84,7 +84,7 @@ final class MailPreviewTest extends TestCase
         unlink($this->logPath); // the warning is about the page existing, not about what it holds
         $res = $this->client()->actingAs(1)->get('/admin/mail');
         $this->assertStringContainsString('<p class="kip-warn" role="note"><strong>These links are live.</strong>', $res->body);
-        $this->assertStringContainsString('signs in as that user', $res->body);
+        $this->assertStringContainsString("set that user's password", $res->body);
     }
 
     public function test_empty_or_missing_log_says_so(): void
