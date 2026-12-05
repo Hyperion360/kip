@@ -70,4 +70,12 @@ final class GuestVerbMismatchTest extends TestCase
         $app->notFound(fn (Request $r): ?Response => Response::redirect('/', 302));
         $this->assertSame(302, (new TestClient($app))->get('/not-found-handler-gated/save')->status);
     }
+
+    public function test_a_bad_handler_on_the_guest_mismatch_path_is_a_500_not_a_crash(): void
+    {
+        $this->assertSame(302, (new TestClient($this->app()))->get('/not-found-handler-gated/save')->status, 'the route exists and is gated');
+        $app = $this->app(['guest_verb_mismatch_as_404' => true]);
+        $app->notFound(fn (Request $r): mixed => 'oops');
+        $this->assertSame(500, (new TestClient($app))->get('/not-found-handler-gated/save')->status);
+    }
 }
