@@ -66,7 +66,7 @@ final class Validator
             if (isset($parsed['number']) && (is_float($raw) || is_int($raw))) {
                 // a JSON number: no text to trim or parse, so check the value directly
                 $old[$field] = is_float($raw) ? (string) json_encode($raw) : (string) $raw;
-                $error = is_float($raw) && !is_finite($raw) ? "{$label} must be a number." : self::sizeError($label, (float) $raw, $parsed, 'number');
+                $error = is_float($raw) && !is_finite($raw) ? "{$label} must be a number." : self::sizeError($label, (float) $raw, $parsed);
                 $error === null ? $values[$field] = (float) $raw : $errors[$field] = $error;
                 continue;
             }
@@ -223,19 +223,19 @@ final class Validator
             if (preg_match('/^[+-]?\d+(\.\d+)?$/D', $text) !== 1 || !is_finite((float) $text)) {
                 return "{$label} must be a number.";
             }
-            return self::sizeError($label, (float) $text, $rules, 'number');
+            return self::sizeError($label, (float) $text, $rules);
         }
         if (isset($rules['email']) && filter_var($text, FILTER_VALIDATE_EMAIL) === false) {
             return "{$label} must be an email address.";
         }
         if ($isInt) {
-            return self::sizeError($label, (int) $text, $rules, 'int') ?? self::inError($label, (string) (int) $text, $rules); // "+5" matches in:5
+            return self::sizeError($label, (int) $text, $rules) ?? self::inError($label, (string) (int) $text, $rules); // "+5" matches in:5
         }
         $chars = preg_match_all('/./su', $text);
         if ($chars === false) {
             return "{$label} must be valid text."; // PCRE gave up (backtrack or JIT limit); refuse rather than count 0
         }
-        return self::sizeError($label, $chars, $rules, 'text') ?? self::inError($label, $text, $rules);
+        return self::sizeError($label, $chars, $rules, isText: true) ?? self::inError($label, $text, $rules);
     }
 
     /**
@@ -243,13 +243,13 @@ final class Validator
      *
      * @param array<string, string> $rules
      */
-    private static function sizeError(string $label, int|float $size, array $rules, string $kind): ?string
+    private static function sizeError(string $label, int|float $size, array $rules, bool $isText = false): ?string
     {
         foreach (['min' => 'at least', 'max' => 'at most'] as $rule => $words) {
             if (!isset($rules[$rule])) continue;
             $limit = (int) $rules[$rule];
             if ($rule === 'min' ? $size < $limit : $size > $limit) {
-                $count = $kind === 'text' ? $limit . ($limit === 1 ? ' character' : ' characters') : (string) $limit;
+                $count = $isText ? $limit . ($limit === 1 ? ' character' : ' characters') : (string) $limit;
                 return "{$label} must be {$words} {$count}.";
             }
         }
