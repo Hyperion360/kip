@@ -247,7 +247,9 @@ final class App
      * and after the rate limiter, before the 404 is built; it does not run for
      * matched routes or for 405s, except the guest wrong-verb case the
      * guest_verb_mismatch_as_404 option answers as an unknown path. It sees
-     * every verb and decides for itself.
+     * every verb and decides for itself. GET and HEAD are never rate limited,
+     * and the '*' fallback skips spellings no route can match, so keep the
+     * handler cheap: an in-memory map, not a query per request.
      * One handler per App; a second registration is an error.
      *
      * @param callable(Request): ?Response $handler

@@ -245,6 +245,18 @@ final class JobsDelayRetryTest extends TestCase
         $this->assertSame([$id, 'done', 2], [(int) $row['id'], $row['status'], (int) $row['attempts']]);
     }
 
+    public function test_recover_stale_fails_a_retryable_job_that_used_every_attempt(): void
+    {
+        $id = $this->jobs->enqueue(Fixtures\Jobs\FailingJob::class, [], maxAttempts: 2);
+        $this->assertSame('pending', $this->jobs->runNext()['status']); // attempt 1 failed, retry queued
+        $this->makeDue($id);
+        $this->stale($id, 600); // attempt 2 claimed, then the worker died
+        $this->assertSame(2, (int) $this->db->one('SELECT attempts FROM jobs WHERE id = ?', [$id])['attempts']);
+        $this->assertSame(['requeued' => 0, 'failed' => 1], $this->jobs->recoverStale(300));
+        $this->assertSame('failed', $this->db->one('SELECT status FROM jobs WHERE id = ?', [$id])['status']);
+        $this->assertNull($this->jobs->claim());
+    }
+
     public function test_recover_stale_leaves_a_recent_running_row_alone(): void
     {
         $id = $this->jobs->enqueue(Fixtures\Jobs\NoopJob::class, [], maxAttempts: 3);

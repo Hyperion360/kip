@@ -185,8 +185,10 @@ ago: one with attempts left goes back to `pending`, due now, and every other
 one becomes `failed`, so a job queued without retries never runs twice. It
 returns the counts, as `['requeued' => 1, 'failed' => 0]`. Run it from a
 schedule with a threshold well above your longest job: a worker still busy
-past it loses the row, and its late result is refused with an error rather
-than recorded. `markDone()` and `markFailed()` likewise write only a row
+past it loses the row, and its late result is refused with an exception
+rather than recorded. That exception ends a `queue:work` process, so run the
+worker under a supervisor (systemd, or cron with `--once`) that starts it
+again. `markDone()` and `markFailed()` likewise write only a row
 that is still `running`.
 Both arguments need three columns on `jobs`, which new apps have from their
 first migration. An app created earlier adds them with its own migration

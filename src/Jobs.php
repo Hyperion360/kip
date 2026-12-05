@@ -251,7 +251,9 @@ final class Jobs
      * attempts left goes back to pending, due now; every other one becomes
      * failed, so a job queued without retries never runs twice. Pick a
      * threshold well above the longest job: a worker still running past it
-     * loses the row, and its late outcome is refused rather than recorded.
+     * loses the row, and its late outcome is refused with an exception, which
+     * ends a queue:work process: run the worker under a supervisor that
+     * restarts it.
      * Nothing calls this on its own; run it from a schedule or by hand. One
      * transaction; needs an autocommit connection like claim().
      *

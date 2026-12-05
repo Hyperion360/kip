@@ -25,6 +25,24 @@ final class ThemeTest extends TestCase
         $this->assertNull(Theme::current(new Request('GET', '/', [], [], [])));
     }
 
+    /** @return list<array{0: string, 1: ?string}> */
+    public static function siteThemes(): array
+    {
+        return [['night', 'dark'], ['dark', 'dark'], ['paper', 'light'], ['sepia', 'light'], ['light', 'light'], ['auto', null], ['', null], ['Night', null], ['neon', null]];
+    }
+
+    #[DataProvider('siteThemes')]
+    public function test_site_scheme_reads_a_host_site_theme_as_light_or_dark(string $cookie, ?string $expect): void
+    {
+        $this->assertSame($expect, Theme::siteScheme(new Request('GET', '/', [], [], ['theme' => $cookie])));
+        $this->assertSame($expect, Theme::siteScheme(new Request('GET', '/', [], [], ['site_theme' => $cookie]), 'site_theme'));
+    }
+
+    public function test_site_scheme_is_null_without_the_cookie(): void
+    {
+        $this->assertNull(Theme::siteScheme(new Request('GET', '/', [], [], [])));
+    }
+
     public function test_cookie_wire_string_matches_the_shipped_format(): void
     {
         $this->assertSame('kip_theme=light; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly', Theme::cookie('kip_theme', 'light'));

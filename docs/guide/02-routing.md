@@ -291,7 +291,10 @@ as an unknown path.
 The rate limiter runs first, as for any request, and the response leaves
 through the same path as every other, so headers added to responses apply to
 it. The handler sees every verb (GET, HEAD, POST and the rest) and decides for
-itself; a redirect is usually right for GET and HEAD only. Register it once per
+itself; a redirect is usually right for GET and HEAD only. GET and HEAD are never rate
+limited, and the `'*'` fallback skips spellings no route can match, so keep
+the handler cheap: look the path up in an in-memory map, not with a query per
+request. Register it once per
 `App`; a second call throws `LogicException`. An exception thrown by the
 handler becomes the standard 500, and a return value that is neither `Response`
 nor `null` is a `LogicException`.
