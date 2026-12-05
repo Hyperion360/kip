@@ -129,6 +129,7 @@ final class AdminContrastTokensTest extends TestCase
         // row that is still too wide scrolls inside its own container
         $this->assertStringContainsString('.kip-cards{grid-template-columns:minmax(0,1fr)', self::$css);
         $this->assertStringContainsString('overflow-wrap:anywhere', self::$css);
+        $this->assertMatchesRegularExpression('#(?<![\w-])h1\{[^}]*overflow-wrap:anywhere#', self::$css, 'a long table name in the heading breaks');
         $this->assertMatchesRegularExpression('#\.kip-tablewrap\{background:transparent;border:0;overflow-x:auto\}#', self::$css);
     }
 
@@ -138,12 +139,15 @@ final class AdminContrastTokensTest extends TestCase
         $this->assertMatchesRegularExpression('#@media \(max-width:799px\)\{[^@]*\.kip-btn-solid[^}]*min-height:44px#', self::$css);
     }
 
-    public function test_breadcrumb_targets_grow_without_breaking_the_trail_onto_two_lines(): void
+    public function test_breadcrumb_targets_grow_and_the_trail_never_wraps(): void
     {
         // the links get a 44px tap area, but negative block margins keep it out of the
         // layout, so the links, separators, and current page stay on one centered line
-        $this->assertStringContainsString('.kip-crumb{align-items:center;column-gap:10px}', self::$css);
-        $this->assertStringContainsString('.kip-crumb a{display:inline-flex;align-items:center;min-height:44px;margin-block:-12px}', self::$css);
+        $this->assertStringContainsString('.kip-crumb{align-items:center;column-gap:10px;flex-wrap:nowrap}', self::$css);
+        $this->assertStringContainsString('.kip-crumb a{display:block;line-height:44px;margin-block:-12px}', self::$css);
+        // never wrap: a second line would overlap the tap areas, so a long name truncates instead
+        $this->assertStringContainsString('.kip-crumb>a:not(:first-child),.kip-crumb>span:last-child{flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis}', self::$css);
+        $this->assertStringContainsString('.kip-crumb>a:not(:first-child)+span+span{flex-shrink:0}', self::$css);
     }
 
     public function test_brand_keeps_its_logo_and_tag_on_one_baseline(): void

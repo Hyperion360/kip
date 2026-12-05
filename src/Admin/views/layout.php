@@ -124,7 +124,7 @@ code{font-family:var(--kip-mono);font-size:.92em}
 .kip-pagehead-intro{display:flex;flex-direction:column;gap:8px;min-width:0}
 .kip-kicker{margin:0;font-size:13px;color:var(--kip-faint);font-family:var(--kip-mono)}
 .kip-lede{margin:0;font-size:15px;color:var(--kip-body);max-width:560px}
-h1{margin:0;font-family:var(--kip-serif);font-weight:400;font-size:44px;line-height:1.1;letter-spacing:-.01em}
+h1{margin:0;font-family:var(--kip-serif);font-weight:400;font-size:44px;line-height:1.1;letter-spacing:-.01em;overflow-wrap:anywhere} /* a long table name breaks instead of widening the page */
 @media (max-width:799px){h1{font-size:32px}}
 .kip-crumb{display:flex;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--kip-faint)}
 .kip-crumb a{color:var(--kip-faint)}
@@ -317,8 +317,11 @@ textarea{min-height:8rem}
   input[type=text],input[type=password],input[type=number],select,
   .kip-filters-form select,.kip-filters-form input[type=text],.kip-filters-form input[type=number]{min-height:44px}
   .kip-btn-ghost,.kip-btn-solid,.kip-text-link,.kip-tab,.kip-cancel,.kip-submit,.kip-filters-actions button,.kip-filters-actions a{display:inline-flex;align-items:center;min-height:44px}
-  .kip-crumb{align-items:center;column-gap:10px}
-  .kip-crumb a{display:inline-flex;align-items:center;min-height:44px;margin-block:-12px} /* a 44px tap area that takes no extra room: the trail stays one compact line */
+  .kip-crumb{align-items:center;column-gap:10px;flex-wrap:nowrap} /* a wrapped trail would stack the 44px tap areas on top of each other */
+  .kip-crumb>*{flex-shrink:0;white-space:nowrap}
+  .kip-crumb>a:not(:first-child),.kip-crumb>span:last-child{flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis} /* a long table name truncates; the h1 below spells it out */
+  .kip-crumb>a:not(:first-child)+span+span{flex-shrink:0} /* after a middle link, only the link gives up room; the current page keeps its words */
+  .kip-crumb a{display:block;line-height:44px;margin-block:-12px} /* a 44px tap area that takes no extra room: the trail stays one compact line */
 }
   </style>
 </head>
