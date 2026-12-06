@@ -77,6 +77,9 @@ final class MailPreviewTest extends TestCase
             'lookalike' => ['https://localhost.example.com'],
             'public ip' => ['http://203.0.113.9'],
             'lan ip' => ['http://192.168.1.20:8080'],
+            'public ipv6' => ['http://[2001:db8::1]:8080'],
+            'suffix without a dot' => ['https://notlocalhost'],
+            'test as a middle label' => ['https://blog.test.example.com'],
             'no host' => ['not a url'],
         ];
     }
@@ -103,6 +106,7 @@ final class MailPreviewTest extends TestCase
             'dot localhost' => ['http://blog.localhost'],
             'dot test' => ['https://blog.test'],
             'uppercase' => ['http://LOCALHOST'],
+            'loopback v4 range' => ['http://127.10.0.1:8000'],
         ];
     }
 
