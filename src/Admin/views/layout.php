@@ -307,7 +307,7 @@ textarea{min-height:8rem}
   .kip-tablewrap td::before{content:attr(data-label);flex:none;padding-top:2px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--kip-faint)}
   .kip-tablewrap td:not([data-label])::before{content:none}
   .kip-tablewrap td.kip-rowactions{justify-content:stretch;gap:0;padding:0}
-  .kip-tablewrap td.kip-rowactions a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px} /* full-width tap halves, mock M2 */
+  .kip-tablewrap td.kip-rowactions a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;outline-offset:-2px} /* full-width tap halves, mock M2; the focus ring draws inside the link, since the scrolling wrap clips anything past its edge */
 }
 
 /* phone touch targets: every form control, button, and standalone link is at least 44px tall */
