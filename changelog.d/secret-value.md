@@ -1,1 +1,0 @@
-Added: Kip\Secret wraps a password, token, or API key so dumps show [redacted], stack traces show only the class, string interpolation is an error, and JSON encoding or serialization throws; reveal() returns the plaintext.

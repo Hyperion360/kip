@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-07
+
+### Added
+- `Kip\Validator` checks declared form fields against required, present (bool fields only: the key must be sent, true or false), int, number, bool, email, min, max, and in rules, returns one plain-English error per field for a 422 re-render, and returns only the declared fields as clean values. Number and bool fields accept JSON decimals and booleans, which other fields refuse.
+- `Kip\Secret` wraps a password, token, or API key so dumps show [redacted], stack traces show only the class, string interpolation is an error, and JSON encoding or serialization throws. reveal() returns the plaintext.
+- explicit pattern routes (`App::route()` and `Router::route()`) checked before convention matching, with parameters like `/blog/<slug>` and `/<slug>` and dotted literals like `/sitemap.xml`. Verb attributes, `#[Auth]` and CSRF apply unchanged, and the `'*'` rate-limit fallback now counts a POST to a dotted pattern route such as `/sitemap.xml`, which convention paths with dots never paid. Unmatched paths fall through to convention matching.
+- `App::notFound(callable $handler)`, a hook for requests that match no route (including dotted or capitalised paths the convention grammar skips). The handler receives the Request and returns a Response or null for the standard 404, so an application can redirect legacy URLs. It runs after the rate limiter and never for a matched route or a 405, except the guest wrong-verb case the `guest_verb_mismatch_as_404` option answers as an unknown path.
+- opt-in config key `guest_verb_mismatch_as_404`, which answers an anonymous request with an unsupported verb on an `#[Auth]` route with the same 404 as an unknown path (through the `App::notFound()` hook when registered). Default behaviour is unchanged.
+- `Jobs::enqueue()` takes delaySeconds and maxAttempts. Retried jobs back off from 30 seconds to an hour, queue:work reports a rescheduled attempt as a retry, new apps get the columns in 008_create_jobs, and earlier apps keep today's exact queue behavior until they add the three columns.
+- `Jobs::recoverStale(seconds)` puts a dead worker's running rows back to pending when they have attempts left and marks the rest failed, so a one-shot job never runs twice.
+- `Database::query()`, `all()`, and `one()` expand a list parameter into one bound placeholder per item, so `WHERE id IN (?)` takes `[[1, 2, 3]]`. Positional and named parameters both work, and an empty list throws.
+- in development, /admin/mail shows the log mail transport's newest messages with clickable links. It answers 404 outside env dev, under another transport, or when base_url is not a local host.
+- skeleton/AGENTS.md gives every new app an agent contract covering commands, hard rules, file layout, and testing.
+
+### Changed
+- a jobs claim reads the next due row with two index seeks on a new (status, run_at, id) index, so 50,000 not-yet-due delayed jobs no longer cost each claim about 4 ms. 008_create_jobs creates the new index, chapter 14 shows the index swap for earlier apps, and the claim runs on SQLite, PostgreSQL 16, and MySQL 8.0. Due delayed jobs now run earliest run_at first, and immediate jobs stay first in, first out.
+- upgrading an app created on 0.7.0 or earlier takes two manual steps for job delays and retries, since composer update touches neither file: add the jobs migration from guide chapter 14 (on MySQL, run_at and status are VARCHAR, because MySQL cannot index a TEXT column), and copy the new bin/kip from the skeleton, without which queue:work prints a rescheduled attempt as done.
+
+### Fixed
+- `Jobs::markDone()` and `markFailed()` write only a row that is still running, and runNext() fences its outcome on the attempt it claimed, so a late worker cannot overwrite a recovered or finished row.
+- the admin panel and audit log now meet WCAG AA contrast in light and dark (control and button edges, placeholder text, the checkbox accent, visible focus outlines), no longer scroll the page sideways on phones, give form controls and buttons 44px phone targets, and follow a host site's `theme` cookie when the panel has no `kip_theme` choice of its own.
+
 ## [0.7.0] - 2026-11-24
 
 ### Added

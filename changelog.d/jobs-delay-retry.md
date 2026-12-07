@@ -1,1 +1,0 @@
-Added: Jobs::enqueue() takes delaySeconds and maxAttempts; retried jobs back off from 30 seconds to an hour, queue:work reports a rescheduled attempt as a retry, new apps get the columns in 008_create_jobs, and earlier apps keep today's exact queue behavior until they add the three columns

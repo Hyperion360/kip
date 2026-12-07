@@ -1,1 +1,0 @@
-Fixed: the admin panel and audit log now meet WCAG AA contrast in light and dark (control and button edges, placeholder text, the checkbox accent, visible focus outlines), no longer scroll the page sideways on phones, give form controls and buttons 44px phone targets, and follow a host site's `theme` cookie when the panel has no `kip_theme` choice of its own.
