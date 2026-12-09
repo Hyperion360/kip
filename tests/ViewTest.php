@@ -92,6 +92,14 @@ final class ViewTest extends TestCase
         $this->assertSame($level, ob_get_level()); // the finally block closed the buffer View opened
     }
 
+    public function test_partial_that_throws_keeps_the_outer_layout(): void // finally restores the outer selection
+    {
+        file_put_contents($this->dir . '/boom.php', '<?php throw new \\RuntimeException("kaboom");');
+        file_put_contents($this->dir . '/outer.php', '<?php $this->layout("layout"); try { $this->render("boom"); } catch (\\RuntimeException) {} ?>outer');
+        $v = new View($this->dir);
+        $this->assertSame('<main>outer</main>', $v->render('outer'));
+    }
+
     /**
      * render() declares string while ob_get_clean() is string|false. A template
      * that manipulates the output buffer it was handed must still yield a
