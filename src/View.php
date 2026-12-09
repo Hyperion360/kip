@@ -26,6 +26,18 @@ final class View
     }
 
     /**
+     * Read and clear the layout selection. A method, not a property read, because
+     * the template require in between can call layout(): a plain read would let
+     * static analysis carry the earlier null across that require.
+     */
+    private function takeLayout(): ?string
+    {
+        $layout = $this->layout;
+        $this->layout = null;
+        return $layout;
+    }
+
+    /**
      * Render a template, optionally wrapped by a layout chosen via $this->layout().
      * Data keys beginning with "__kip_" are reserved and will be ignored by extract().
      *
@@ -35,8 +47,7 @@ final class View
     {
         // Reentrancy: a template rendering a partial via $this->render() must not
         // clobber the outer template's layout selection (review T5-fix).
-        $__kip_outer = $this->layout;
-        $this->layout = null;
+        $__kip_outer = $this->takeLayout();
         $__kip_ob = ob_get_level();
         try {
             // Resolution order (the skins seam): overrideDir first, then the app
@@ -84,9 +95,8 @@ final class View
             ob_start();
             require $__kip_file;
             $__kip_content = ob_get_clean();
-            if ($this->layout !== null) {
-                $__kip_wrap = $this->layout;
-                $this->layout = null;
+            $__kip_wrap = $this->takeLayout();
+            if ($__kip_wrap !== null) {
                 // Guard the layout path too, and EXTR_SKIP so no data key (e.g. 'wrap')
                 // can clobber locals and hijack the require path (review T5-fix).
                 // Layouts resolve override-first as well: BOTH the guard and the

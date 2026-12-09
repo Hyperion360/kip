@@ -198,7 +198,9 @@ final class Auth
             // Discarded: the work a real verify costs. NULs are stripped because
             // password_hash() throws on them where password_verify() just returns false,
             // and a 500 on this path alone would reveal that the email is unknown.
-            password_hash(str_replace("\0", '', $password), PASSWORD_DEFAULT);
+            // The hash is assigned and dropped: the cost is the point, not the value.
+            $discarded = password_hash(str_replace("\0", '', $password), PASSWORD_DEFAULT);
+            unset($discarded);
             return false;
         }
         if (!password_verify($password, $hash)) {

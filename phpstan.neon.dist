@@ -1,7 +1,7 @@
 # Kip static analysis contract. Run it with: composer lint
 #
 # Level 6 is the target and src/ is clean at it. Measured on this tree
-# 2026-09-29, with the four ignores below in place: level 7 is 10 errors,
+# 2026-09-29, with four ignores in place (three remain below): level 7 is 10 errors,
 # level 8 is 20, level 9 is 140, level 10 is 146.
 #
 # The findings at level 7 are annotations in this file's own vocabulary or
@@ -36,14 +36,6 @@ parameters:
         - src/Admin/views
 
     ignoreErrors:
-        -
-            # View::render() nulls $this->layout, then require's a template that
-            # may call $this->layout('name'). The analyzer cannot see through the
-            # require, narrows the property to null, and calls the check dead.
-            # That check IS the layout mechanism; do not "fix" it.
-            identifier: notIdentical.alwaysFalse
-            count: 1
-            path: src/View.php
         -
             # $eager is reference-bound to the caller's session store. The
             # nullable type keeps a null assignment to the referenced variable
