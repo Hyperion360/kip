@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "ce56babafc4d4e3493e6b9d7c4b99e94",
+    "content-hash": "e2e12e8f92fc0fad7edc475c0eafeca5",
     "packages": [
         {
             "name": "kip/framework",
@@ -12,20 +12,20 @@
             "dist": {
                 "type": "path",
                 "url": "..",
-                "reference": "807645462011c49b83e222ab94bf7c181e4ea800"
+                "reference": "e3a21053e7b933687468326b3039e02501ffe4e3"
             },
             "require": {
                 "ext-pdo": "*",
                 "php": ">=8.3"
             },
             "require-dev": {
-                "phpstan/phpstan": "^2.2",
+                "phpstan/phpstan": "^2.4",
                 "phpunit/phpunit": "^11"
             },
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "0.5.x-dev"
+                    "dev-main": "0.8.x-dev"
                 }
             },
             "autoload": {
@@ -87,5 +87,5 @@
         "ext-pdo_sqlite": "*"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.11.0"
 }

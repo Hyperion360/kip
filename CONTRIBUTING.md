@@ -49,7 +49,11 @@ script combines the fragments into a dated Keep a Changelog section, deletes
 them, commits, and writes an annotated tag. The maintainer picks the number
 (patch for fixes, minor for features; during 0.x a minor may break, loudly,
 per the [versioning contract](docs/versioning.md)) and reviews the printed
-notes before anything is pushed. Pushing the tag
+notes before anything is pushed. A new MINOR also moves the `dev-main`
+branch alias in `composer.json` and the `kip/framework` constraint in
+`skeleton/` and `examples/blog/` to that minor (for 0.9.0: `0.9.x-dev` and
+`^0.9@dev`), then refreshes their locks; `tests/VersionLabelsTest.php`
+fails until it is done. Pushing the tag
 (`git push origin main --tags`) is a separate, explicit step. A fix that
 must ship against an older release lands on `main` first and is
 cherry-picked to a branch cut from that release's tag; nothing merges from

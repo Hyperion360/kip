@@ -1,0 +1,1 @@
+Fixed: dev-main now aliases 0.8.x-dev and the skeleton and blog apps require ^0.8@dev, so a constraint on the current minor resolves the development branch; the alias had stayed at 0.5.x-dev since 0.5.
