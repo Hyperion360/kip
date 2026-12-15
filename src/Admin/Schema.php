@@ -19,6 +19,8 @@ final class Schema
     private array $columnsCache = [];
     /** @var array<string, int> per-table COUNT results (same memoization intent as columnsCache) */
     private array $countCache = [];
+    /** @var array<string, list<string>> per-table foreign-key source columns (same memoization intent) */
+    private array $foreignKeyCache = [];
 
     public function __construct(private Database $db) {}
 
@@ -44,6 +46,16 @@ final class Schema
     {
         $this->assertKnown($table);
         return $this->columnsCache[$table] ??= $this->db->all("PRAGMA table_info(\"{$table}\")");
+    }
+
+    /** @return list<string> the table's columns that reference another table */
+    public function foreignKeyColumns(string $table): array
+    {
+        $this->assertKnown($table);
+        return $this->foreignKeyCache[$table] ??= array_values(array_unique(array_map(
+            static fn(array $fk): string => (string) $fk['from'],
+            $this->db->all("PRAGMA foreign_key_list(\"{$table}\")")
+        )));
     }
 
     public function count(string $table): int

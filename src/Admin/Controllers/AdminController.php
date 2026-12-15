@@ -292,14 +292,12 @@ final class AdminController
         if ($error !== null) return new Response($error, 422);
         if ($this->editable($table, creating: true) === []) return new Response("Table {$table} has no admin-editable columns", 422);
         if ($data === []) { // every field was blank and left to its default; INSERT () VALUES () is invalid SQL
-            $this->db->query("INSERT INTO \"{$table}\" DEFAULT VALUES");
-            return Response::redirect("/admin/browse/{$table}");
+            return $this->write("INSERT INTO \"{$table}\" DEFAULT VALUES", [], $table);
         }
         $cols = array_keys($data);
         $quoted = implode(', ', array_map(static fn(string $c): string => "\"{$c}\"", $cols));
         $marks  = implode(', ', array_fill(0, count($cols), '?'));
-        $this->db->query("INSERT INTO \"{$table}\" ({$quoted}) VALUES ({$marks})", array_values($data));
-        return Response::redirect("/admin/browse/{$table}");
+        return $this->write("INSERT INTO \"{$table}\" ({$quoted}) VALUES ({$marks})", array_values($data), $table);
     }
 
     #[Auth]
@@ -322,9 +320,27 @@ final class AdminController
         if ($this->row($table, $rid) === null) return new Response('Row not found', 404);
         [$data, $error] = $this->formData($table, creating: false);
         if ($error !== null) return new Response($error, 422);
-        if ($data !== []) {
-            $sets = implode(', ', array_map(static fn(string $c): string => "\"{$c}\" = ?", array_keys($data)));
-            $this->db->query("UPDATE \"{$table}\" SET {$sets} WHERE rowid = ?", [...array_values($data), $rid]);
+        if ($data === []) return Response::redirect("/admin/browse/{$table}");
+        $sets = implode(', ', array_map(static fn(string $c): string => "\"{$c}\" = ?", array_keys($data)));
+        return $this->write("UPDATE \"{$table}\" SET {$sets} WHERE rowid = ?", [...array_values($data), $rid], $table);
+    }
+
+    /**
+     * Run a store or update write. A constraint the form cannot check (a
+     * duplicate UNIQUE value, a foreign key with no parent, a CHECK), or a
+     * non-integer sent to an INTEGER PRIMARY KEY (SQLite error 20, datatype
+     * mismatch), is a 422 carrying SQLite's own message, which names only
+     * the constraint and its columns; any other database error propagates.
+     *
+     * @param list<mixed> $params
+     */
+    private function write(string $sql, array $params, string $table): Response
+    {
+        try {
+            $this->db->query($sql, $params);
+        } catch (\PDOException $e) {
+            if ($e->getCode() !== '23000' && ($e->errorInfo[1] ?? null) !== 20) throw $e;
+            return new Response('Could not save the row: ' . ($e->errorInfo[2] ?? 'a constraint failed'), 422);
         }
         return Response::redirect("/admin/browse/{$table}");
     }
@@ -564,7 +580,8 @@ final class AdminController
      * cannot round-trip through trimmed text inputs), and so is created_at
      * (auto-filled). On edit, the leading key column and *_at timestamps are
      * excluded too. On create, only what the database fills itself stays
-     * out: the INTEGER PRIMARY KEY rowid alias, and *_at columns that are
+     * out: an INTEGER PRIMARY KEY rowid alias that is not also a foreign
+     * key (user_prefs.user_id must be chosen), and *_at columns that are
      * nullable or have a default. A text key, every column of a composite
      * key, and a required timestamp like expires_at come from the form.
      *
@@ -574,12 +591,14 @@ final class AdminController
     {
         $columns = $this->schema->columns($table);
         $keyColumns = count(array_filter($columns, static fn(array $c): bool => (int) $c['pk'] > 0));
-        return array_values(array_filter($columns, static function (array $c) use ($creating, $keyColumns): bool {
+        $foreign = $creating ? $this->schema->foreignKeyColumns($table) : [];
+        return array_values(array_filter($columns, static function (array $c) use ($creating, $keyColumns, $foreign): bool {
             if (strtoupper((string) $c['type']) === 'BLOB' || $c['name'] === 'created_at') return false;
             $timestamp = str_ends_with($c['name'], '_at');
             if (!$creating) return (int) $c['pk'] !== 1 && !$timestamp;
-            $rowidAlias = (int) $c['pk'] === 1 && $keyColumns === 1 && strtoupper((string) $c['type']) === 'INTEGER';
-            return !$rowidAlias && (!$timestamp || ((int) $c['notnull'] === 1 && $c['dflt_value'] === null));
+            $autoId = (int) $c['pk'] === 1 && $keyColumns === 1 && strtoupper((string) $c['type']) === 'INTEGER'
+                && !in_array($c['name'], $foreign, true); // a rowid alias that references a parent row must be chosen, not invented
+            return !$autoId && (!$timestamp || ((int) $c['notnull'] === 1 && $c['dflt_value'] === null));
         }));
     }
 
@@ -606,8 +625,8 @@ final class AdminController
 
     /**
      * The editable columns, each with a 'required' flag the form view and
-     * formData() share. A key column is always required on create: SQLite
-     * would store NULL in a non-INTEGER key. SQLite fills a DEFAULT only
+     * formData() share. A key column without a default is required on
+     * create: SQLite would store NULL in a non-INTEGER key. SQLite fills a DEFAULT only
      * when an INSERT leaves the column out, and an UPDATE has no way to ask
      * for it, so: a NOT NULL
      * column without a default is always required; one with a default is
@@ -619,7 +638,7 @@ final class AdminController
     private function formColumns(string $table, bool $creating): array
     {
         return array_map(static function (array $c) use ($creating): array {
-            $c['required'] = ($creating && (int) $c['pk'] > 0) || ((int) $c['notnull'] === 1
+            $c['required'] = ($creating && (int) $c['pk'] > 0 && $c['dflt_value'] === null) || ((int) $c['notnull'] === 1
                 && ($c['dflt_value'] === null || (!$creating && $c['dflt_value'] !== "''")));
             return $c;
         }, $this->editable($table, $creating));

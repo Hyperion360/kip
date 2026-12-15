@@ -4,7 +4,8 @@
 
 ### Fixed
 - saving an admin row with a blank field no longer returns a 500 when the column is `NOT NULL` with a default. On create the column is left out of the INSERT so the default applies (DEFAULT VALUES when every field is blank). On update a blank column whose default is `''` writes `''`, and any other `NOT NULL` column is a 422 that names it, which the edit form now marks required.
-- the admin create form now asks for the columns the database cannot fill itself. A text primary key or every column of a composite key (required, since SQLite would otherwise store a NULL key) and a `NOT NULL` `*_at` column without a default, such as `expires_at`, used to be hidden, so creating a row in those tables returned a 500 or stored a NULL key. The INTEGER PRIMARY KEY id and `created_at` stay automatic, and the edit form is unchanged.
+- the admin create form now asks for the columns the database cannot fill itself. A text primary key or every column of a composite key (required, since SQLite would otherwise store a NULL key) and a `NOT NULL` `*_at` column without a default, such as `expires_at`, used to be hidden, so creating a row in those tables returned a 500 or stored a NULL key. An INTEGER PRIMARY KEY that is also a foreign key, such as `user_prefs.user_id`, is asked for too rather than invented by SQLite, and a key column with a default is optional. The plain INTEGER PRIMARY KEY id and `created_at` stay automatic, and the edit form is unchanged.
+- an admin save that breaks a constraint the form cannot check (a duplicate UNIQUE value, a foreign key with no parent, a CHECK, or text sent to an INTEGER PRIMARY KEY) is now a 422 with SQLite's message, such as `UNIQUE constraint failed: settings.key`, instead of a 500.
 
 ## [0.8.0] - 2026-12-07
 

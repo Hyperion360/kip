@@ -253,6 +253,40 @@ final class AdminWriteTest extends TestCase
         $this->assertSame('2027-01-01', $this->db->one('SELECT expires_at FROM login_links WHERE id = 1')['expires_at']);
     }
 
+    public function test_store_takes_an_integer_key_that_is_a_foreign_key_from_the_form(): void // else SQLite invents a user id
+    {
+        $this->db->query("CREATE TABLE user_prefs (user_id INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE, theme TEXT NOT NULL DEFAULT '')");
+        $this->assertMatchesRegularExpression('/name="user_id" value="" required/', $this->client->get('/admin/create/user_prefs')->body);
+        $this->assertSame(422, $this->client->postWithToken('/admin/store/user_prefs', ['user_id' => '', 'theme' => 'dark'])->status);
+        $this->assertSame(422, $this->client->postWithToken('/admin/store/user_prefs', ['user_id' => 'one', 'theme' => 'dark'])->status); // SQLite: datatype mismatch
+        $this->assertSame(302, $this->client->postWithToken('/admin/store/user_prefs', ['user_id' => '1', 'theme' => 'dark'])->status);
+        $this->assertSame('dark', $this->db->one('SELECT theme FROM user_prefs WHERE user_id = 1')['theme']);
+    }
+
+    public function test_a_key_column_with_a_default_is_optional_on_create(): void
+    {
+        $this->db->query('CREATE TABLE page_stats (day TEXT NOT NULL, story_id INTEGER NOT NULL, chapter_id INTEGER NOT NULL DEFAULT 0, views INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, story_id, chapter_id))');
+        $this->assertDoesNotMatchRegularExpression('/name="chapter_id" value="" required/', $this->client->get('/admin/create/page_stats')->body);
+        $this->assertSame(302, $this->client->postWithToken('/admin/store/page_stats', ['day' => '2026-12-01', 'story_id' => '4', 'chapter_id' => '', 'views' => ''])->status);
+        $this->assertSame(0, (int) $this->db->one("SELECT chapter_id FROM page_stats WHERE day = '2026-12-01'")['chapter_id']);
+    }
+
+    public function test_a_constraint_violation_is_a_422_naming_it_not_a_500(): void
+    {
+        $this->db->query("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')");
+        $this->db->query("CREATE TABLE user_prefs (user_id INTEGER PRIMARY KEY REFERENCES users (id), theme TEXT NOT NULL DEFAULT '')");
+        $this->db->query("INSERT INTO settings (key, value) VALUES ('site_name', 'Vell'), ('tagline', 'T')");
+        $dup = $this->client->postWithToken('/admin/store/settings', ['key' => 'site_name', 'value' => 'Other']);
+        $this->assertSame(422, $dup->status);
+        $this->assertStringContainsString('UNIQUE constraint failed: settings.key', $dup->body);
+        $this->assertSame(422, $this->client->postWithToken('/admin/store/user_prefs', ['user_id' => '999', 'theme' => 'x'])->status); // no such user
+        $this->assertNull($this->db->one('SELECT * FROM user_prefs'));
+        $this->db->query("CREATE TABLE tags (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE)");
+        $this->db->query("INSERT INTO tags (slug) VALUES ('a'), ('b')");
+        $this->assertSame(422, $this->client->postWithToken('/admin/update/tags/2', ['slug' => 'a'])->status);
+        $this->assertSame('b', $this->db->one('SELECT slug FROM tags WHERE id = 2')['slug']);
+    }
+
     public function test_edit_still_hides_key_and_timestamp_columns(): void
     {
         $this->db->query("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '', expires_at TEXT NOT NULL)");

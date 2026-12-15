@@ -66,12 +66,18 @@ unsupported, stated plainly.
 - **Keys and `*_at` columns are set once, on create.** The edit form
   never shows the leading primary-key column or a `*_at` column, and
   update never accepts them from input. On create, the form leaves out
-  only what the database fills itself: an `INTEGER PRIMARY KEY` id,
+  only what the database fills itself: an `INTEGER PRIMARY KEY` id
+  that is not also a foreign key (`user_prefs.user_id` is asked for),
   `created_at` (auto-filled with `date('c')` when the column exists),
   and `*_at` columns that are nullable or have a default. A text key
   (`settings.key`), every column of a composite key, and a required
-  timestamp like `expires_at` come from the form, and a key column is
-  required there, since SQLite would otherwise store a `NULL` key.
+  timestamp like `expires_at` come from the form, and a key column
+  without a default is required there, since SQLite would otherwise
+  store a `NULL` key.
+- **A constraint the form cannot check is a 422, not a 500.** A
+  duplicate `UNIQUE` value, a foreign key with no parent row, a failed
+  `CHECK`, or text sent to an `INTEGER PRIMARY KEY` returns SQLite's own
+  message (`UNIQUE constraint failed: settings.key`) and writes nothing.
 - **`is_*` columns render as checkboxes.** Checked writes `1`;
   unchecked/absent writes `0`. The panel reads an unticked (hence
   unsubmitted) checkbox as zero.
