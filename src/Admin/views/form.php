@@ -49,7 +49,7 @@
       <dt>id</dt><dd><?= $this->e($record['__rid'] ?? '') ?></dd>
       <?php if (isset($record['created_at'])): ?><dt>created_at</dt><dd><?= $this->e($record['created_at']) ?></dd><?php endif; ?>
     </dl>
-    <p class="kip-help">Primary keys and <code>*_at</code> columns are never editable.</p>
+    <p class="kip-help">Primary keys and <code>*_at</code> columns are set once, on create, and cannot be edited here.</p>
   </aside>
   <?php endif; ?>
 </div>

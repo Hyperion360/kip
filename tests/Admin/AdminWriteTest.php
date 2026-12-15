@@ -323,6 +323,7 @@ final class AdminWriteTest extends TestCase
         $users = $this->client->get('/admin/edit/users/1');
         $this->assertStringContainsString('user:create --admin', $users->body);
         $this->assertStringContainsString('Set by Kip', $users->body);   // edit-only meta aside
+        $this->assertStringContainsString('are set once, on create', $users->body); // matches the guide: keys and *_at are filled on create
         $this->assertStringContainsString('form="kip-row-form"', $users->body); // fixed action bar wiring
     }
 
