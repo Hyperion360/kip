@@ -144,6 +144,13 @@ final class AdminWriteTest extends TestCase
         $this->assertSame(422, $this->client->postWithToken('/admin/store/blobs_only', [])->status);
     }
 
+    public function test_store_on_a_table_with_only_created_at_still_inserts_a_stamped_row(): void
+    {
+        $this->db->query('CREATE TABLE pings (id INTEGER PRIMARY KEY, created_at TEXT)');
+        $this->assertSame(302, $this->client->postWithToken('/admin/store/pings', [])->status);
+        $this->assertNotNull($this->db->one('SELECT created_at FROM pings WHERE id = 1')['created_at']);
+    }
+
     /** A NOT NULL column with a DEFAULT, like an app's categories table. SQLite applies a default only when the column is left out. */
     private function createCategories(): void
     {

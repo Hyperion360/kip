@@ -290,8 +290,8 @@ final class AdminController
         if ($r = $this->deny($table)) return $r;
         [$data, $error] = $this->formData($table, creating: true);
         if ($error !== null) return new Response($error, 422);
-        if ($this->editable($table, creating: true) === []) return new Response("Table {$table} has no admin-editable columns", 422);
         if ($data === []) { // every field was blank and left to its default; INSERT () VALUES () is invalid SQL
+            if ($this->editable($table, creating: true) === []) return new Response("Table {$table} has no admin-editable columns", 422);
             return $this->write("INSERT INTO \"{$table}\" DEFAULT VALUES", [], $table);
         }
         $cols = array_keys($data);
