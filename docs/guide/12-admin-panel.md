@@ -63,10 +63,32 @@ unsupported, stated plainly.
 
 ## Field conventions
 
-- **Primary keys and `*_at` columns are never editable**, not in
-  forms, not accepted from input. `created_at` is auto-filled on
-  create (`date('c')`) when the column exists; on update, timestamps
-  are untouched.
+- **Keys and `*_at` columns are set once, on create.** The edit form
+  never shows the leading primary-key column or a `*_at` column, and
+  update never accepts them from input. On create, the form leaves out
+  only what the database fills itself: an `INTEGER PRIMARY KEY` id
+  that is not also a foreign key (`user_prefs.user_id` is asked for),
+  `created_at` (auto-filled with `date('c')` when the column exists),
+  and `*_at` columns that are nullable or have a default. A text key
+  (`settings.key`), every column of a composite key, and a required
+  timestamp like `expires_at` come from the form, and a key column
+  without a default is required there, since SQLite would otherwise
+  store a `NULL` key. The edit form's side note lists those set-once
+  values for the row being edited.
+- **A failed save shows the form again.** Any 422 from create or edit
+  re-renders the same form inside the panel, with the error on top and
+  every typed value kept, except a typed password. A field the error
+  names, such as a blank required one, is marked `aria-invalid` and
+  focused.
+- **Fields say what a blank gets.** On create, a field with a default
+  reads "Leave blank for the default", followed by the default's SQL
+  text, and one whose default is `''` reads "Leave blank to save it
+  empty". A foreign-key field names the table it must match, and a
+  `*_at` field shows the ISO 8601 form Kip itself writes.
+- **A constraint the form cannot check is a 422, not a 500.** A
+  duplicate `UNIQUE` value, a foreign key with no parent row, a failed
+  `CHECK`, or text sent to an `INTEGER PRIMARY KEY` returns SQLite's own
+  message (`UNIQUE constraint failed: settings.key`) and writes nothing.
 - **`is_*` columns render as checkboxes.** Checked writes `1`;
   unchecked/absent writes `0`. The panel reads an unticked (hence
   unsubmitted) checkbox as zero.
@@ -76,8 +98,14 @@ unsupported, stated plainly.
   non-blank goes through `password_hash()`. Required on create.
 - **`body`, `content`, `description`, `notes`** render as textareas;
   other `INTEGER` columns as number inputs; everything else as text.
-- **`NOT NULL` columns without a default are required on create**, an
-  empty submission is a 422 naming the field.
+- **`NOT NULL` columns without a default are required**, an empty
+  submission is a 422 naming the field.
+- **A blank field never sends `NULL` to a `NOT NULL` column.** On
+  create, a blank `NOT NULL` column with a default is left out of the
+  `INSERT`, so SQLite applies the default. On update SQLite cannot
+  restore a default: a blank column whose default is `''` writes
+  `''`, and any other `NOT NULL` column is required (the edit form
+  marks it). A blank nullable column writes `NULL`.
 
 ## The security model
 

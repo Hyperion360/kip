@@ -124,7 +124,7 @@ code{font-family:var(--kip-mono);font-size:.92em}
 .kip-pagehead-intro{display:flex;flex-direction:column;gap:8px;min-width:0}
 .kip-kicker{margin:0;font-size:13px;color:var(--kip-faint);font-family:var(--kip-mono)}
 .kip-lede{margin:0;font-size:15px;color:var(--kip-body);max-width:560px}
-h1{margin:0;font-family:var(--kip-serif);font-weight:400;font-size:44px;line-height:1.1;letter-spacing:-.01em;overflow-wrap:anywhere} /* a long table name breaks instead of widening the page */
+h1{margin:0;font-family:var(--kip-serif);font-weight:400;font-size:44px;line-height:1.1;letter-spacing:-.01em;overflow-wrap:anywhere;text-wrap:balance} /* a long table name breaks instead of widening the page */
 @media (max-width:799px){h1{font-size:32px}}
 .kip-crumb{display:flex;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--kip-faint)}
 .kip-crumb a{color:var(--kip-faint)}
@@ -217,19 +217,29 @@ textarea{min-height:8rem}
 .kip-cancel:hover{background:var(--kip-side);color:var(--kip-text)}
 .kip-delete-link{margin-left:auto;padding:11px 14px;color:var(--kip-danger);font-size:14px;font-weight:500}
 .kip-delete-link:hover{background:var(--kip-danger-soft);color:var(--kip-danger)}
-.kip-meta{border:1px solid var(--kip-line);padding:22px 24px;display:flex;flex-direction:column;gap:14px}
+.kip-delete-inline{display:none}
+.kip-form-error{margin:0;max-width:44rem;padding:14px 18px;border:1px solid var(--kip-danger);background:var(--kip-danger-soft);color:var(--kip-danger);font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.kip-form [aria-invalid="true"]{border-color:var(--kip-danger);box-shadow:inset 3px 0 0 var(--kip-danger)}
+.kip-meta{border:1px solid var(--kip-line);padding:22px 24px;display:flex;flex-direction:column;gap:14px;max-width:44rem}
+.kip-meta .kip-nav-title{padding:0} /* the nav inset would set the title 10px right of the list under it */
 .kip-meta dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:10px 16px;font-size:14px}
 .kip-meta dt{color:var(--kip-faint);font-family:var(--kip-mono);font-size:13px}
-.kip-meta dd{margin:0;font-family:var(--kip-mono);font-size:13px}
-.kip-two-col{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px;align-items:start}
+.kip-meta dd{margin:0;min-width:0;overflow-wrap:anywhere;font-family:var(--kip-mono);font-size:13px} /* a long text key wraps inside the note instead of widening the page */
+.kip-two-col{display:grid;grid-template-columns:minmax(0,1fr);gap:32px;align-items:start}
+@media (min-width:1200px){.kip-two-col:has(.kip-meta){grid-template-columns:minmax(0,1fr) 300px}
+  .kip-two-col:has(.kip-meta) .kip-meta dl{grid-template-columns:minmax(0,1fr);gap:2px}
+  .kip-two-col:has(.kip-meta) .kip-meta dd:not(:last-child){margin-bottom:10px}} /* the side note takes a column only where the form keeps a usable width beside it, and a create form reserves none */
 @media (max-width:799px){
   .kip-form{padding:0;border:0;background:transparent;max-width:none;gap:18px}
+  .kip-form-error{max-width:none} /* the fields below run edge to edge here, and so does the error */
   .kip-formbar{position:fixed;left:0;right:0;bottom:0;z-index:15;margin:0;padding:14px 20px 22px;background:var(--kip-bg);border-top:1px solid var(--kip-line)}
   .kip-formbar .kip-cancel{display:flex;align-items:center;min-height:50px;border:1px solid var(--kip-btn-line);padding:0 18px}
   .kip-formbar .kip-submit{flex:1;min-height:50px;font-size:16px}
-  .kip-formbar .kip-delete-link{display:none} /* deletes stay reachable from every browse row */
+  .kip-formbar .kip-delete-link{display:none} /* the fixed bar has no room; the side note carries the link instead */
+  .kip-delete-inline{display:flex;align-items:center;min-height:44px;align-self:flex-start;padding:0 14px;border:1px solid var(--kip-danger);color:var(--kip-danger);font-size:15px;font-weight:500}
   .kip-main{padding-bottom:110px} /* clearance for the fixed action bar */
-  .kip-two-col{grid-template-columns:1fr;gap:20px}
+  .kip-two-col{gap:20px}
+  .kip-meta{max-width:none}
 }
 
 .kip-confirm{width:100%;max-width:540px;background:var(--kip-panel);border:1px solid var(--kip-line);padding:40px;display:flex;flex-direction:column;gap:24px;box-shadow:0 24px 48px -28px rgba(28,35,32,.3);margin:auto}
