@@ -625,21 +625,24 @@ final class AdminController
 
     /**
      * The editable columns, each with a 'required' flag the form view and
-     * formData() share. A key column without a default is required on
-     * create: SQLite would store NULL in a non-INTEGER key. SQLite fills a DEFAULT only
-     * when an INSERT leaves the column out, and an UPDATE has no way to ask
-     * for it, so: a NOT NULL
-     * column without a default is always required; one with a default is
-     * optional on create (blank is left out, the default applies) and, on
-     * update, optional only when that default is '' (blank writes it).
+     * formData() share. Two things make a column required. A key column
+     * without a default, on create: SQLite would store NULL in a non-INTEGER
+     * key. And a NOT NULL column the database will not fill: SQLite applies a
+     * DEFAULT only when an INSERT leaves the column out, and an UPDATE has no
+     * way to ask for it. So a NOT NULL column with a default is optional on
+     * create (blank is left out, the default applies) and, on update,
+     * optional only when that default is '' (blank writes it).
      *
      * @return list<array<array-key, mixed>>
      */
     private function formColumns(string $table, bool $creating): array
     {
         return array_map(static function (array $c) use ($creating): array {
-            $c['required'] = ($creating && (int) $c['pk'] > 0 && $c['dflt_value'] === null) || ((int) $c['notnull'] === 1
-                && ($c['dflt_value'] === null || (!$creating && $c['dflt_value'] !== "''")));
+            $default = $c['dflt_value'];
+            $keyWithoutDefault = $creating && (int) $c['pk'] > 0 && $default === null;
+            $notNullUnfilled = (int) $c['notnull'] === 1
+                && ($default === null || (!$creating && $default !== "''"));
+            $c['required'] = $keyWithoutDefault || $notNullUnfilled;
             return $c;
         }, $this->editable($table, $creating));
     }
