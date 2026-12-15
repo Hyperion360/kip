@@ -45,6 +45,25 @@ final class SchemaTest extends TestCase
         $this->schema->columns('nope');
     }
 
+    public function test_foreign_key_columns_lists_each_referencing_column_once(): void
+    {
+        $this->db->query('CREATE TABLE prefs (user_id INTEGER PRIMARY KEY REFERENCES users(id), editor_id INTEGER REFERENCES users(id), note TEXT)');
+        $this->db->query('CREATE TABLE edits (post_id INTEGER, user_id INTEGER, FOREIGN KEY (post_id) REFERENCES posts(id), FOREIGN KEY (post_id, user_id) REFERENCES pairs(a, b))');
+        $this->assertSame(['editor_id', 'user_id'], $this->sorted($this->schema->foreignKeyColumns('prefs')));
+        $this->assertSame(['post_id', 'user_id'], $this->sorted($this->schema->foreignKeyColumns('edits'))); // post_id sits in two keys, listed once
+    }
+
+    public function test_foreign_key_columns_is_empty_for_a_table_without_references(): void
+    {
+        $this->assertSame([], $this->schema->foreignKeyColumns('posts'));
+    }
+
+    public function test_foreign_key_columns_on_unknown_table_throws(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->schema->foreignKeyColumns('posts"; DROP TABLE users;--');
+    }
+
     public function test_count(): void
     {
         $this->db->query("INSERT INTO posts (title) VALUES ('a'), ('b')");
@@ -58,5 +77,12 @@ final class SchemaTest extends TestCase
         $this->db->onQuery(function () use (&$queries): void { $queries++; });
         $this->assertSame($this->schema->count('posts'), $this->schema->count('posts'));
         $this->assertSame(0, $queries); // the repeat costs nothing
+    }
+
+    /** @param list<string> $names */
+    private function sorted(array $names): array
+    {
+        sort($names);
+        return $names;
     }
 }
