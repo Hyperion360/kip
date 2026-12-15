@@ -225,7 +225,9 @@ textarea{min-height:8rem}
 .kip-meta dt{color:var(--kip-faint);font-family:var(--kip-mono);font-size:13px}
 .kip-meta dd{margin:0;min-width:0;overflow-wrap:anywhere;font-family:var(--kip-mono);font-size:13px} /* a long text key wraps inside the note instead of widening the page */
 .kip-two-col{display:grid;grid-template-columns:minmax(0,1fr);gap:32px;align-items:start}
-@media (min-width:1200px){.kip-two-col:has(.kip-meta){grid-template-columns:minmax(0,1fr) 300px}} /* the side note takes a column only where the form keeps a usable width beside it, and a create form reserves none */
+@media (min-width:1200px){.kip-two-col:has(.kip-meta){grid-template-columns:minmax(0,1fr) 300px}
+  .kip-two-col:has(.kip-meta) .kip-meta dl{grid-template-columns:minmax(0,1fr);gap:2px}
+  .kip-two-col:has(.kip-meta) .kip-meta dd:not(:last-child){margin-bottom:10px}} /* the side note takes a column only where the form keeps a usable width beside it, and a create form reserves none */
 @media (max-width:799px){
   .kip-form{padding:0;border:0;background:transparent;max-width:none;gap:18px}
   .kip-formbar{position:fixed;left:0;right:0;bottom:0;z-index:15;margin:0;padding:14px 20px 22px;background:var(--kip-bg);border-top:1px solid var(--kip-line)}
