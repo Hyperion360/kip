@@ -9,7 +9,7 @@
   <h1><?= $creating ? 'New ' . $this->e($table) . ' row' : 'Edit ' . $this->e($table) . ' row ' . $this->e($record['__rid'] ?? '') ?></h1>
 </header>
 <?php if (($error ?? null) !== null): ?>
-<p class="kip-form-error" role="alert"><?= $this->e($error) ?> Nothing was saved; fix the field below and save again.</p>
+<p class="kip-form-error" role="alert"><?= $this->e(rtrim($error, '.')) ?>. Nothing was saved; fix the field below and save again.</p>
 <?php endif; ?>
 <div class="kip-two-col">
   <form class="kip-form" id="kip-row-form" method="post" action="<?= $this->e($action) ?>">

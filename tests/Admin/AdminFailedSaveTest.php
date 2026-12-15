@@ -37,4 +37,10 @@ final class AdminFailedSaveTest extends TestCase
         $this->assertSame(422, $update->status);
         $this->assertStringContainsString('name="back" value="/admin/edit/posts/1"', $update->body);
     }
+
+    public function test_the_error_and_the_advice_after_it_read_as_two_sentences(): void
+    {
+        $res = $this->client->postWithToken('/admin/store/posts', ['title' => '', 'body' => 'B']);
+        $this->assertStringContainsString('title is required. Nothing was saved;', $res->body);
+    }
 }
