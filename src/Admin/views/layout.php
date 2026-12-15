@@ -230,6 +230,7 @@ textarea{min-height:8rem}
   .kip-two-col:has(.kip-meta) .kip-meta dd:not(:last-child){margin-bottom:10px}} /* the side note takes a column only where the form keeps a usable width beside it, and a create form reserves none */
 @media (max-width:799px){
   .kip-form{padding:0;border:0;background:transparent;max-width:none;gap:18px}
+  .kip-form-error{max-width:none} /* the fields below run edge to edge here, and so does the error */
   .kip-formbar{position:fixed;left:0;right:0;bottom:0;z-index:15;margin:0;padding:14px 20px 22px;background:var(--kip-bg);border-top:1px solid var(--kip-line)}
   .kip-formbar .kip-cancel{display:flex;align-items:center;min-height:50px;border:1px solid var(--kip-btn-line);padding:0 18px}
   .kip-formbar .kip-submit{flex:1;min-height:50px;font-size:16px}
