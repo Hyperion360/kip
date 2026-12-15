@@ -63,10 +63,15 @@ unsupported, stated plainly.
 
 ## Field conventions
 
-- **Primary keys and `*_at` columns are never editable**, not in
-  forms, not accepted from input. `created_at` is auto-filled on
-  create (`date('c')`) when the column exists; on update, timestamps
-  are untouched.
+- **Keys and `*_at` columns are set once, on create.** The edit form
+  never shows the leading primary-key column or a `*_at` column, and
+  update never accepts them from input. On create, the form leaves out
+  only what the database fills itself: an `INTEGER PRIMARY KEY` id,
+  `created_at` (auto-filled with `date('c')` when the column exists),
+  and `*_at` columns that are nullable or have a default. A text key
+  (`settings.key`), every column of a composite key, and a required
+  timestamp like `expires_at` come from the form, and a key column is
+  required there, since SQLite would otherwise store a `NULL` key.
 - **`is_*` columns render as checkboxes.** Checked writes `1`;
   unchecked/absent writes `0`. The panel reads an unticked (hence
   unsubmitted) checkbox as zero.

@@ -290,7 +290,7 @@ final class AdminController
         if ($r = $this->deny($table)) return $r;
         [$data, $error] = $this->formData($table, creating: true);
         if ($error !== null) return new Response($error, 422);
-        if ($this->editable($table) === []) return new Response("Table {$table} has no admin-editable columns", 422);
+        if ($this->editable($table, creating: true) === []) return new Response("Table {$table} has no admin-editable columns", 422);
         if ($data === []) { // every field was blank and left to its default; INSERT () VALUES () is invalid SQL
             $this->db->query("INSERT INTO \"{$table}\" DEFAULT VALUES");
             return Response::redirect("/admin/browse/{$table}");
@@ -560,17 +560,26 @@ final class AdminController
     }
 
     /**
-     * Columns an admin may write: pk, *_at timestamps, and BLOBs excluded
-     * (binary data cannot round-trip through trimmed text inputs).
+     * Columns an admin may write. BLOBs are always excluded (binary data
+     * cannot round-trip through trimmed text inputs), and so is created_at
+     * (auto-filled). On edit, the leading key column and *_at timestamps are
+     * excluded too. On create, only what the database fills itself stays
+     * out: the INTEGER PRIMARY KEY rowid alias, and *_at columns that are
+     * nullable or have a default. A text key, every column of a composite
+     * key, and a required timestamp like expires_at come from the form.
      *
      * @return list<array<array-key, mixed>>
      */
-    private function editable(string $table): array
+    private function editable(string $table, bool $creating): array
     {
-        return array_values(array_filter($this->schema->columns($table), static function (array $c): bool {
-            return (int) $c['pk'] !== 1
-                && !str_ends_with($c['name'], '_at')
-                && strtoupper((string) $c['type']) !== 'BLOB';
+        $columns = $this->schema->columns($table);
+        $keyColumns = count(array_filter($columns, static fn(array $c): bool => (int) $c['pk'] > 0));
+        return array_values(array_filter($columns, static function (array $c) use ($creating, $keyColumns): bool {
+            if (strtoupper((string) $c['type']) === 'BLOB' || $c['name'] === 'created_at') return false;
+            $timestamp = str_ends_with($c['name'], '_at');
+            if (!$creating) return (int) $c['pk'] !== 1 && !$timestamp;
+            $rowidAlias = (int) $c['pk'] === 1 && $keyColumns === 1 && strtoupper((string) $c['type']) === 'INTEGER';
+            return !$rowidAlias && (!$timestamp || ((int) $c['notnull'] === 1 && $c['dflt_value'] === null));
         }));
     }
 
@@ -597,8 +606,10 @@ final class AdminController
 
     /**
      * The editable columns, each with a 'required' flag the form view and
-     * formData() share. SQLite fills a DEFAULT only when an INSERT leaves the
-     * column out, and an UPDATE has no way to ask for it, so: a NOT NULL
+     * formData() share. A key column is always required on create: SQLite
+     * would store NULL in a non-INTEGER key. SQLite fills a DEFAULT only
+     * when an INSERT leaves the column out, and an UPDATE has no way to ask
+     * for it, so: a NOT NULL
      * column without a default is always required; one with a default is
      * optional on create (blank is left out, the default applies) and, on
      * update, optional only when that default is '' (blank writes it).
@@ -608,10 +619,10 @@ final class AdminController
     private function formColumns(string $table, bool $creating): array
     {
         return array_map(static function (array $c) use ($creating): array {
-            $c['required'] = (int) $c['notnull'] === 1
-                && ($c['dflt_value'] === null || (!$creating && $c['dflt_value'] !== "''"));
+            $c['required'] = ($creating && (int) $c['pk'] > 0) || ((int) $c['notnull'] === 1
+                && ($c['dflt_value'] === null || (!$creating && $c['dflt_value'] !== "''")));
             return $c;
-        }, $this->editable($table));
+        }, $this->editable($table, $creating));
     }
 
     /**

@@ -224,6 +224,46 @@ final class AdminWriteTest extends TestCase
         $this->assertSame(0, (int) $this->db->one('SELECT hits FROM counters WHERE id = 1')['hits']);
     }
 
+    public function test_store_takes_a_text_primary_key_from_the_form_and_requires_it(): void
+    {
+        $this->db->query("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '')");
+        $this->assertMatchesRegularExpression('/name="key" value="" required/', $this->client->get('/admin/create/settings')->body);
+        $this->assertSame(422, $this->client->postWithToken('/admin/store/settings', ['key' => '', 'value' => 'x'])->status); // SQLite would store a NULL key
+        $this->assertNull($this->db->one('SELECT * FROM settings'));
+        $this->assertSame(302, $this->client->postWithToken('/admin/store/settings', ['key' => 'site_name', 'value' => 'Vell'])->status);
+        $this->assertSame('Vell', $this->db->one("SELECT value FROM settings WHERE key = 'site_name'")['value']);
+    }
+
+    public function test_store_takes_every_composite_key_column_from_the_form(): void
+    {
+        $this->db->query('CREATE TABLE story_tags (story_id INTEGER NOT NULL, tag_id INTEGER NOT NULL, PRIMARY KEY (story_id, tag_id))');
+        $this->assertStringContainsString('name="story_id"', $this->client->get('/admin/create/story_tags')->body);
+        $this->assertSame(302, $this->client->postWithToken('/admin/store/story_tags', ['story_id' => '4', 'tag_id' => '9'])->status);
+        $this->assertNotNull($this->db->one('SELECT * FROM story_tags WHERE story_id = 4 AND tag_id = 9'));
+    }
+
+    public function test_store_takes_a_required_timestamp_nothing_else_fills(): void
+    {
+        $this->db->query('CREATE TABLE login_links (id INTEGER PRIMARY KEY, token TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT, created_at TEXT)');
+        $form = $this->client->get('/admin/create/login_links')->body;
+        $this->assertMatchesRegularExpression('/name="expires_at" value="" required/', $form);
+        $this->assertStringNotContainsString('name="used_at"', $form);    // nullable: stays auto-managed
+        $this->assertStringNotContainsString('name="created_at"', $form); // auto-filled
+        $this->assertSame(302, $this->client->postWithToken('/admin/store/login_links', ['token' => 't', 'expires_at' => '2027-01-01'])->status);
+        $this->assertSame('2027-01-01', $this->db->one('SELECT expires_at FROM login_links WHERE id = 1')['expires_at']);
+    }
+
+    public function test_edit_still_hides_key_and_timestamp_columns(): void
+    {
+        $this->db->query("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '', expires_at TEXT NOT NULL)");
+        $this->db->query("INSERT INTO settings (key, value, expires_at) VALUES ('site_name', 'Vell', '2027-01-01')");
+        $edit = $this->client->get('/admin/edit/settings/1')->body;
+        $this->assertStringNotContainsString('name="key"', $edit);
+        $this->assertStringNotContainsString('name="expires_at"', $edit);
+        $this->assertSame(302, $this->client->postWithToken('/admin/update/settings/1', ['value' => 'Kip'])->status);
+        $this->assertSame('site_name', $this->db->one("SELECT key FROM settings WHERE value = 'Kip'")['key']);
+    }
+
     public function test_required_columns_are_marked_and_lockout_warning_shows(): void
     {
         $posts = $this->client->get('/admin/create/posts');
