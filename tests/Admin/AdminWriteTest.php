@@ -144,6 +144,86 @@ final class AdminWriteTest extends TestCase
         $this->assertSame(422, $this->client->postWithToken('/admin/store/blobs_only', [])->status);
     }
 
+    /** A NOT NULL column with a DEFAULT, like an app's categories table. SQLite applies a default only when the column is left out. */
+    private function createCategories(): void
+    {
+        $this->db->query("CREATE TABLE categories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            parent_id INTEGER REFERENCES categories (id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            slug TEXT NOT NULL UNIQUE,
+            description TEXT NOT NULL DEFAULT '',
+            locked INTEGER NOT NULL DEFAULT 0,
+            position INTEGER NOT NULL DEFAULT 0
+        )");
+    }
+
+    public function test_store_leaves_blank_not_null_columns_to_their_defaults(): void
+    {
+        $this->createCategories();
+        $res = $this->client->postWithToken('/admin/store/categories', [
+            'parent_id' => '', 'name' => 'Fantasy', 'slug' => 'fantasy', 'description' => '', 'locked' => '', 'position' => '',
+        ]);
+        $this->assertSame(302, $res->status);
+        $row = $this->db->one('SELECT * FROM categories WHERE slug = ?', ['fantasy']);
+        $this->assertSame('', $row['description']);
+        $this->assertSame(0, (int) $row['locked']);
+        $this->assertSame(0, (int) $row['position']);
+        $this->assertNull($row['parent_id']); // nullable: blank still means NULL
+    }
+
+    public function test_update_clearing_a_not_null_text_column_writes_an_empty_string(): void
+    {
+        $this->createCategories();
+        $this->db->query("INSERT INTO categories (name, slug, description, position) VALUES ('Fantasy', 'fantasy', 'Old', 3)");
+        $res = $this->client->postWithToken('/admin/update/categories/1', [
+            'parent_id' => '', 'name' => 'Fantasy', 'slug' => 'fantasy', 'description' => '', 'locked' => '0', 'position' => '3',
+        ]);
+        $this->assertSame(302, $res->status);
+        $this->assertSame('', $this->db->one('SELECT description FROM categories WHERE id = 1')['description']);
+    }
+
+    public function test_update_clearing_a_not_null_number_column_is_422_naming_it(): void
+    {
+        $this->createCategories();
+        $this->db->query("INSERT INTO categories (name, slug, position) VALUES ('Fantasy', 'fantasy', 3)");
+        $res = $this->client->postWithToken('/admin/update/categories/1', [
+            'parent_id' => '', 'name' => 'Fantasy', 'slug' => 'fantasy', 'description' => '', 'locked' => '0', 'position' => '',
+        ]);
+        $this->assertSame(422, $res->status);
+        $this->assertStringContainsString('position is required', $res->body);
+        $this->assertSame(3, (int) $this->db->one('SELECT position FROM categories WHERE id = 1')['position']);
+    }
+
+    public function test_update_clearing_a_column_whose_default_is_not_empty_is_422(): void // '' would be a silent wrong value
+    {
+        $this->db->query("CREATE TABLE imports (id INTEGER PRIMARY KEY, importer TEXT NOT NULL DEFAULT 'efiction')");
+        $this->db->query("INSERT INTO imports (importer) VALUES ('efiction')");
+        $res = $this->client->postWithToken('/admin/update/imports/1', ['importer' => '']);
+        $this->assertSame(422, $res->status);
+        $this->assertStringContainsString('importer is required', $res->body);
+        $this->assertSame(302, $this->client->postWithToken('/admin/store/imports', ['importer' => ''])->status); // create still takes the default
+        $this->assertSame('efiction', $this->db->one('SELECT importer FROM imports WHERE id = 2')['importer']);
+    }
+
+    public function test_edit_form_marks_not_null_number_columns_required_but_not_text_ones(): void
+    {
+        $this->createCategories();
+        $this->db->query("INSERT INTO categories (name, slug) VALUES ('Fantasy', 'fantasy')");
+        $edit = $this->client->get('/admin/edit/categories/1')->body;
+        $this->assertMatchesRegularExpression('/name="position" value="0" required/', $edit);
+        $this->assertDoesNotMatchRegularExpression('/name="description" required/', $edit);
+        $create = $this->client->get('/admin/create/categories')->body;
+        $this->assertDoesNotMatchRegularExpression('/name="position" value="" required/', $create); // the default fills it on create
+    }
+
+    public function test_store_with_every_field_blank_and_defaulted_inserts_default_values(): void
+    {
+        $this->db->query("CREATE TABLE counters (id INTEGER PRIMARY KEY, hits INTEGER NOT NULL DEFAULT 0)");
+        $this->assertSame(302, $this->client->postWithToken('/admin/store/counters', ['hits' => ''])->status);
+        $this->assertSame(0, (int) $this->db->one('SELECT hits FROM counters WHERE id = 1')['hits']);
+    }
+
     public function test_required_columns_are_marked_and_lockout_warning_shows(): void
     {
         $posts = $this->client->get('/admin/create/posts');

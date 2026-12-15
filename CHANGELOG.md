@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- saving an admin row with a blank field no longer returns a 500 when the column is `NOT NULL` with a default. On create the column is left out of the INSERT so the default applies (DEFAULT VALUES when every field is blank). On update a blank column whose default is `''` writes `''`, and any other `NOT NULL` column is a 422 that names it, which the edit form now marks required.
+
 ## [0.8.0] - 2026-12-07
 
 ### Added

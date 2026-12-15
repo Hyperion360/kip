@@ -11,7 +11,7 @@
 <div class="kip-two-col">
   <form class="kip-form" id="kip-row-form" method="post" action="<?= $this->e($action) ?>">
     <input type="hidden" name="_token" value="<?= $this->e($csrf) ?>">
-    <?php foreach ($columns as $c): $name = $c['name']; $value = $record[$name] ?? ''; $required = (int) $c['notnull'] === 1 && $c['dflt_value'] === null; ?>
+    <?php foreach ($columns as $c): $name = $c['name']; $value = $record[$name] ?? ''; $required = $c['required']; ?>
     <?php if ($name === 'password_hash'): ?>
     <label class="kip-field">
       <span class="kip-label"><?= $this->e($name) ?></span>

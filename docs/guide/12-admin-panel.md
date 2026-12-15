@@ -76,8 +76,14 @@ unsupported, stated plainly.
   non-blank goes through `password_hash()`. Required on create.
 - **`body`, `content`, `description`, `notes`** render as textareas;
   other `INTEGER` columns as number inputs; everything else as text.
-- **`NOT NULL` columns without a default are required on create**, an
-  empty submission is a 422 naming the field.
+- **`NOT NULL` columns without a default are required**, an empty
+  submission is a 422 naming the field.
+- **A blank field never sends `NULL` to a `NOT NULL` column.** On
+  create, a blank `NOT NULL` column with a default is left out of the
+  `INSERT`, so SQLite applies the default. On update SQLite cannot
+  restore a default: a blank column whose default is `''` writes
+  `''`, and any other `NOT NULL` column is required (the edit form
+  marks it). A blank nullable column writes `NULL`.
 
 ## The security model
 

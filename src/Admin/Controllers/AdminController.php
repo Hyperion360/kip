@@ -278,7 +278,7 @@ final class AdminController
     {
         if ($r = $this->deny($table)) return $r;
         return $this->render('form', [
-            'table' => $table, 'record' => [], 'columns' => $this->editable($table),
+            'table' => $table, 'record' => [], 'columns' => $this->formColumns($table, creating: true),
             'action' => "/admin/store/{$table}", 'title' => "New {$table} row",
             'creating' => true,
         ]);
@@ -290,7 +290,11 @@ final class AdminController
         if ($r = $this->deny($table)) return $r;
         [$data, $error] = $this->formData($table, creating: true);
         if ($error !== null) return new Response($error, 422);
-        if ($data === []) return new Response("Table {$table} has no admin-editable columns", 422); // INSERT () () is invalid SQL
+        if ($this->editable($table) === []) return new Response("Table {$table} has no admin-editable columns", 422);
+        if ($data === []) { // every field was blank and left to its default; INSERT () VALUES () is invalid SQL
+            $this->db->query("INSERT INTO \"{$table}\" DEFAULT VALUES");
+            return Response::redirect("/admin/browse/{$table}");
+        }
         $cols = array_keys($data);
         $quoted = implode(', ', array_map(static fn(string $c): string => "\"{$c}\"", $cols));
         $marks  = implode(', ', array_fill(0, count($cols), '?'));
@@ -305,7 +309,7 @@ final class AdminController
         $record = $this->row($table, $rid);
         if ($record === null) return new Response('Row not found', 404);
         return $this->render('form', [
-            'table' => $table, 'record' => $record, 'columns' => $this->editable($table),
+            'table' => $table, 'record' => $record, 'columns' => $this->formColumns($table, creating: false),
             'action' => "/admin/update/{$table}/{$rid}", 'title' => "Edit {$table} row {$rid}",
             'creating' => false,
         ]);
@@ -592,17 +596,38 @@ final class AdminController
     }
 
     /**
+     * The editable columns, each with a 'required' flag the form view and
+     * formData() share. SQLite fills a DEFAULT only when an INSERT leaves the
+     * column out, and an UPDATE has no way to ask for it, so: a NOT NULL
+     * column without a default is always required; one with a default is
+     * optional on create (blank is left out, the default applies) and, on
+     * update, optional only when that default is '' (blank writes it).
+     *
+     * @return list<array<array-key, mixed>>
+     */
+    private function formColumns(string $table, bool $creating): array
+    {
+        return array_map(static function (array $c) use ($creating): array {
+            $c['required'] = (int) $c['notnull'] === 1
+                && ($c['dflt_value'] === null || (!$creating && $c['dflt_value'] !== "''"));
+            return $c;
+        }, $this->editable($table));
+    }
+
+    /**
      * Collect + validate form input against PRAGMA metadata.
      * Conventions: is_* INTEGER columns are checkboxes (absent = 0);
      * password_hash is write-only (blank on update = keep, non-blank = password_hash());
-     * NOT NULL columns without a default are required on create;
+     * blank fields follow formColumns(): required is a 422, a nullable column
+     * gets NULL, a NOT NULL one is left to its default on create and gets ''
+     * on update;
      * created_at is auto-filled on create when the column exists.
      * @return array{0: array<string,mixed>, 1: ?string} [data, error]
      */
     private function formData(string $table, bool $creating): array
     {
         $data = [];
-        foreach ($this->editable($table) as $col) {
+        foreach ($this->formColumns($table, $creating) as $col) {
             $name = $col['name'];
             if (str_starts_with($name, 'is_')) {
                 $data[$name] = $this->request->postStr($name) !== '' ? 1 : 0;
@@ -621,11 +646,15 @@ final class AdminController
                 continue; // blank on update: keep the existing hash
             }
             $value = $this->request->str($name);
-            $required = (int) $col['notnull'] === 1 && $col['dflt_value'] === null;
-            if ($value === '' && $required) {
+            if ($value !== '') {
+                $data[$name] = $value;
+            } elseif ($col['required']) {
                 return [[], "{$name} is required"];
-            }
-            $data[$name] = $value === '' ? null : $value;
+            } elseif ((int) $col['notnull'] !== 1) {
+                $data[$name] = null;
+            } elseif (!$creating) {
+                $data[$name] = '';
+            } // blank NOT NULL on create: left out of the INSERT so its DEFAULT applies
         }
         if ($creating) {
             foreach ($this->schema->columns($table) as $col) {
