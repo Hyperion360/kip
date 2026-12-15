@@ -9,16 +9,18 @@
   <h1><?= $creating ? 'New ' . $this->e($table) . ' row' : 'Edit ' . $this->e($table) . ' row ' . $this->e($record['__rid'] ?? '') ?></h1>
 </header>
 <?php if (($error ?? null) !== null): ?>
-<p class="kip-form-error" role="alert"><?= $this->e(rtrim($error, '.')) ?>. Nothing was saved; fix the field below and save again.</p>
+<p class="kip-form-error" id="kip-form-error" role="alert"><?= $this->e(rtrim($error, '.')) ?>. Nothing was saved<?= ($invalidField ?? null) !== null ? '; fix the marked field and save again' : '' ?>.</p>
 <?php endif; ?>
 <div class="kip-two-col">
   <form class="kip-form" id="kip-row-form" method="post" action="<?= $this->e($action) ?>">
     <input type="hidden" name="_token" value="<?= $this->e($csrf) ?>">
-    <?php foreach ($columns as $c): $name = $c['name']; $value = $record[$name] ?? ''; $required = $c['required']; ?>
+    <?php foreach ($columns as $c): $name = $c['name']; $value = $record[$name] ?? ''; $required = $c['required'];
+      // the field a failed save names: marked, tied to the error, and focused
+      $bad = $name === ($invalidField ?? null) ? ' aria-invalid="true" aria-describedby="kip-form-error" autofocus' : ''; ?>
     <?php if ($name === 'password_hash'): ?>
     <label class="kip-field">
       <span class="kip-label"><?= $this->e($name) ?></span>
-      <input type="password" name="password_hash" value="" autocomplete="new-password" placeholder="Leave blank to keep the current password">
+      <input type="password" name="password_hash" value="" autocomplete="new-password" placeholder="Leave blank to keep the current password"<?= $bad ?>>
       <span class="kip-help">Write-only. The stored hash never reaches the browser; a new value is hashed on save.</span>
     </label>
     <?php elseif (str_starts_with($name, 'is_')): ?>
@@ -35,11 +37,11 @@
     <label class="kip-field">
       <span class="kip-label"><?= $this->e($name) ?><?php if ($required): ?> <span class="kip-required">· required</span><?php endif; ?></span>
       <?php if (in_array($name, ['body', 'content', 'description', 'notes'], true)): ?>
-      <textarea name="<?= $this->e($name) ?>"<?= $required ? ' required' : '' ?>><?= $this->e($value) ?></textarea>
+      <textarea name="<?= $this->e($name) ?>"<?= $required ? ' required' : '' ?><?= $bad ?>><?= $this->e($value) ?></textarea>
       <?php elseif (strtoupper((string) $c['type']) === 'INTEGER'): ?>
-      <input type="number" name="<?= $this->e($name) ?>" value="<?= $this->e($value) ?>"<?= $required ? ' required' : '' ?>>
+      <input type="number" name="<?= $this->e($name) ?>" value="<?= $this->e($value) ?>"<?= $required ? ' required' : '' ?><?= $bad ?>>
       <?php else: ?>
-      <input type="text" name="<?= $this->e($name) ?>" value="<?= $this->e($value) ?>"<?= $required ? ' required' : '' ?>>
+      <input type="text" name="<?= $this->e($name) ?>" value="<?= $this->e($value) ?>"<?= $required ? ' required' : '' ?><?= $bad ?>>
       <?php endif; ?>
       <?php if (isset($foreign[$name])): ?><span class="kip-help">Must match a row in <code><?= $this->e($foreign[$name]) ?></code>.</span><?php endif; ?>
       <?php if (str_ends_with($name, '_at')): ?><span class="kip-help">Kip writes times as ISO 8601, like <code>2026-12-15T14:30:00+00:00</code>.</span><?php endif; ?>

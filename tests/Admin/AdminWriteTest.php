@@ -405,4 +405,24 @@ final class AdminWriteTest extends TestCase
         $this->assertStringContainsString('>Create row</button>', $this->client->get('/admin/create/posts')->body);
         $this->assertStringContainsString('>Save changes</button>', $this->client->get('/admin/edit/users/1')->body);
     }
+
+    public function test_a_failed_save_marks_and_focuses_the_field_it_names(): void
+    {
+        $this->client->postWithToken('/admin/store/posts', ['title' => 'Hi', 'body' => 'B']);
+        $res = $this->client->postWithToken('/admin/update/posts/1', ['title' => '', 'body' => 'B']);
+        $this->assertSame(422, $res->status);
+        $this->assertMatchesRegularExpression('/<input type="text" name="title"[^>]*aria-invalid="true" aria-describedby="kip-form-error" autofocus>/', $res->body);
+        $this->assertSame(1, substr_count($res->body, ' aria-invalid="true" '));
+        $this->assertStringContainsString('fix the marked field and save again', $res->body);
+    }
+
+    public function test_a_constraint_failure_names_no_field_to_fix(): void
+    {
+        $this->db->query("CREATE TABLE tags (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE)");
+        $this->db->query("INSERT INTO tags (slug) VALUES ('taken')");
+        $res = $this->client->postWithToken('/admin/store/tags', ['slug' => 'taken']);
+        $this->assertSame(422, $res->status);
+        $this->assertStringNotContainsString(' aria-invalid="true" ', $res->body);
+        $this->assertStringContainsString('Nothing was saved.</p>', $res->body);
+    }
 }

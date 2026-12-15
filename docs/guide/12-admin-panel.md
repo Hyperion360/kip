@@ -77,7 +77,9 @@ unsupported, stated plainly.
   values for the row being edited.
 - **A failed save shows the form again.** Any 422 from create or edit
   re-renders the same form inside the panel, with the error on top and
-  every typed value kept, except a typed password.
+  every typed value kept, except a typed password. A field the error
+  names, such as a blank required one, is marked `aria-invalid` and
+  focused.
 - **Fields say what a blank gets.** On create, a field with a default
   reads "Leave blank for the default", followed by the default's SQL
   text, and one whose default is `''` reads "Leave blank to save it

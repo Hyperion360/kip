@@ -219,6 +219,7 @@ textarea{min-height:8rem}
 .kip-delete-link:hover{background:var(--kip-danger-soft);color:var(--kip-danger)}
 .kip-delete-inline{display:none}
 .kip-form-error{margin:0;max-width:44rem;padding:14px 18px;border:1px solid var(--kip-danger);background:var(--kip-danger-soft);color:var(--kip-danger);font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.kip-form [aria-invalid="true"]{border-color:var(--kip-danger);box-shadow:inset 3px 0 0 var(--kip-danger)}
 .kip-meta{border:1px solid var(--kip-line);padding:22px 24px;display:flex;flex-direction:column;gap:14px;max-width:44rem}
 .kip-meta .kip-nav-title{padding:0} /* the nav inset would set the title 10px right of the list under it */
 .kip-meta dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:10px 16px;font-size:14px}

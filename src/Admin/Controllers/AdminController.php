@@ -284,8 +284,8 @@ final class AdminController
     public function store(string $table): Response
     {
         if ($r = $this->deny($table)) return $r;
-        [$data, $error] = $this->formData($table, creating: true);
-        if ($error !== null) return $this->invalid($table, null, $error);
+        [$data, $error, $field] = $this->formData($table, creating: true);
+        if ($error !== null) return $this->invalid($table, null, $error, $field);
         if ($data === []) { // every field was blank and left to its default; INSERT () VALUES () is invalid SQL
             if ($this->editable($table, creating: true) === []) return $this->invalid($table, null, "Table {$table} has no admin-editable columns");
             return $this->write("INSERT INTO \"{$table}\" DEFAULT VALUES", [], $table, null);
@@ -310,8 +310,8 @@ final class AdminController
     {
         if ($r = $this->deny($table)) return $r;
         if ($this->row($table, $rid) === null) return new Response('Row not found', 404);
-        [$data, $error] = $this->formData($table, creating: false);
-        if ($error !== null) return $this->invalid($table, $rid, $error);
+        [$data, $error, $field] = $this->formData($table, creating: false);
+        if ($error !== null) return $this->invalid($table, $rid, $error, $field);
         if ($data === []) return Response::redirect("/admin/browse/{$table}");
         $sets = implode(', ', array_map(static fn(string $c): string => "\"{$c}\" = ?", array_keys($data)));
         return $this->write("UPDATE \"{$table}\" SET {$sets} WHERE rowid = ?", [...array_values($data), $rid], $table, $rid);
@@ -343,7 +343,7 @@ final class AdminController
      * the error on top and every typed value kept (never a typed password).
      * $rid is null for a store.
      */
-    private function invalid(string $table, ?string $rid, string $error): Response
+    private function invalid(string $table, ?string $rid, string $error, ?string $field = null): Response
     {
         $creating = $rid === null;
         $typed = [];
@@ -355,7 +355,7 @@ final class AdminController
                 : $this->request->str($name);
         }
         $row = $creating ? [] : ($this->row($table, $rid) ?? []);
-        return new Response($this->formPage($table, $rid, $typed + $row, $error), 422);
+        return new Response($this->formPage($table, $rid, $typed + $row, $error, $field), 422);
     }
 
     /**
@@ -364,7 +364,7 @@ final class AdminController
      *
      * @param array<array-key, mixed> $record
      */
-    private function formPage(string $table, ?string $rid, array $record, ?string $error = null): string
+    private function formPage(string $table, ?string $rid, array $record, ?string $error = null, ?string $field = null): string
     {
         $creating = $rid === null;
         $columns = $this->formColumns($table, $creating);
@@ -383,7 +383,7 @@ final class AdminController
             'action' => $creating ? "/admin/store/{$table}" : "/admin/update/{$table}/{$rid}",
             // the tab title is the first thing a screen reader speaks on load; role="alert" on a fresh page often is not spoken at all
             'title' => ($error === null ? '' : 'Not saved: ') . ($creating ? "New {$table} row" : "Edit {$table} row {$rid}"),
-            'creating' => $creating, 'error' => $error,
+            'creating' => $creating, 'error' => $error, 'invalidField' => $field,
             // the theme toggle returns here; after a failed save the request path is the POST-only store or update route
             'back' => $creating ? "/admin/create/{$table}" : "/admin/edit/{$table}/{$rid}",
         ]);
@@ -704,7 +704,7 @@ final class AdminController
      * gets NULL, a NOT NULL one is left to its default on create and gets ''
      * on update;
      * created_at is auto-filled on create when the column exists.
-     * @return array{0: array<string,mixed>, 1: ?string} [data, error]
+     * @return array{0: array<string,mixed>, 1: ?string, 2: ?string} [data, error, the field the error names]
      */
     private function formData(string $table, bool $creating): array
     {
@@ -718,12 +718,12 @@ final class AdminController
             if ($name === 'password_hash') {
                 $plain = $this->request->postStr($name);
                 if (str_contains($plain, "\0")) {
-                    return [[], 'password cannot contain a NUL byte']; // password_hash() would throw
+                    return [[], 'password cannot contain a NUL byte', $name]; // password_hash() would throw
                 }
                 if ($plain !== '') {
                     $data[$name] = password_hash($plain, PASSWORD_DEFAULT);
                 } elseif ($creating) {
-                    return [[], 'password is required'];
+                    return [[], 'password is required', $name];
                 }
                 continue; // blank on update: keep the existing hash
             }
@@ -731,7 +731,7 @@ final class AdminController
             if ($value !== '') {
                 $data[$name] = $value;
             } elseif ($col['required']) {
-                return [[], "{$name} is required"];
+                return [[], "{$name} is required", $name];
             } elseif ((int) $col['notnull'] !== 1) {
                 $data[$name] = null;
             } elseif (!$creating) {
@@ -743,6 +743,6 @@ final class AdminController
                 if ($col['name'] === 'created_at') $data['created_at'] = date('c');
             }
         }
-        return [$data, null];
+        return [$data, null, null];
     }
 }
