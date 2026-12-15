@@ -381,7 +381,8 @@ final class AdminController
             'table' => $table, 'record' => $record, 'columns' => $columns,
             'fixed' => $fixed, 'foreign' => $this->schema->foreignKeys($table),
             'action' => $creating ? "/admin/store/{$table}" : "/admin/update/{$table}/{$rid}",
-            'title' => $creating ? "New {$table} row" : "Edit {$table} row {$rid}",
+            // the tab title is the first thing a screen reader speaks on load; role="alert" on a fresh page often is not spoken at all
+            'title' => ($error === null ? '' : 'Not saved: ') . ($creating ? "New {$table} row" : "Edit {$table} row {$rid}"),
             'creating' => $creating, 'error' => $error,
             // the theme toggle returns here; after a failed save the request path is the POST-only store or update route
             'back' => $creating ? "/admin/create/{$table}" : "/admin/edit/{$table}/{$rid}",

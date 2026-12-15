@@ -43,4 +43,11 @@ final class AdminFailedSaveTest extends TestCase
         $res = $this->client->postWithToken('/admin/store/posts', ['title' => '', 'body' => 'B']);
         $this->assertStringContainsString('title is required. Nothing was saved;', $res->body);
     }
+
+    public function test_the_page_title_says_the_save_failed(): void
+    {
+        $res = $this->client->postWithToken('/admin/update/posts/1', ['title' => '', 'body' => 'B']);
+        $this->assertStringContainsString('<title>Not saved: Edit posts row 1</title>', $res->body);
+        $this->assertStringContainsString('<title>Edit posts row 1</title>', $this->client->get('/admin/edit/posts/1')->body);
+    }
 }
