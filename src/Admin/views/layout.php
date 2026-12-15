@@ -222,7 +222,7 @@ textarea{min-height:8rem}
 .kip-meta{border:1px solid var(--kip-line);padding:22px 24px;display:flex;flex-direction:column;gap:14px;max-width:44rem}
 .kip-meta dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:10px 16px;font-size:14px}
 .kip-meta dt{color:var(--kip-faint);font-family:var(--kip-mono);font-size:13px}
-.kip-meta dd{margin:0;font-family:var(--kip-mono);font-size:13px}
+.kip-meta dd{margin:0;min-width:0;overflow-wrap:anywhere;font-family:var(--kip-mono);font-size:13px} /* a long text key wraps inside the note instead of widening the page */
 .kip-two-col{display:grid;grid-template-columns:minmax(0,1fr);gap:32px;align-items:start}
 @media (min-width:1200px){.kip-two-col:has(.kip-meta){grid-template-columns:minmax(0,1fr) 300px}} /* the side note takes a column only where the form keeps a usable width beside it, and a create form reserves none */
 @media (max-width:799px){
