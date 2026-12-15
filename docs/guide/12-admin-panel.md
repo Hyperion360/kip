@@ -73,7 +73,16 @@ unsupported, stated plainly.
   (`settings.key`), every column of a composite key, and a required
   timestamp like `expires_at` come from the form, and a key column
   without a default is required there, since SQLite would otherwise
-  store a `NULL` key.
+  store a `NULL` key. The edit form's side note lists those set-once
+  values for the row being edited.
+- **A failed save shows the form again.** Any 422 from create or edit
+  re-renders the same form inside the panel, with the error on top and
+  every typed value kept, except a typed password.
+- **Fields say what a blank gets.** On create, a field with a default
+  reads "Leave blank for the default", followed by the default's SQL
+  text, and one whose default is `''` reads "Leave blank to save it
+  empty". A foreign-key field names the table it must match, and a
+  `*_at` field shows the ISO 8601 form Kip itself writes.
 - **A constraint the form cannot check is a 422, not a 500.** A
   duplicate `UNIQUE` value, a foreign key with no parent row, a failed
   `CHECK`, or text sent to an `INTEGER PRIMARY KEY` returns SQLite's own

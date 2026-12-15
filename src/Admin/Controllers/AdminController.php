@@ -277,11 +277,7 @@ final class AdminController
     public function create(string $table): Response|string
     {
         if ($r = $this->deny($table)) return $r;
-        return $this->render('form', [
-            'table' => $table, 'record' => [], 'columns' => $this->formColumns($table, creating: true),
-            'action' => "/admin/store/{$table}", 'title' => "New {$table} row",
-            'creating' => true,
-        ]);
+        return $this->formPage($table, null, []);
     }
 
     #[Auth] #[Post]
@@ -289,15 +285,15 @@ final class AdminController
     {
         if ($r = $this->deny($table)) return $r;
         [$data, $error] = $this->formData($table, creating: true);
-        if ($error !== null) return new Response($error, 422);
+        if ($error !== null) return $this->invalid($table, null, $error);
         if ($data === []) { // every field was blank and left to its default; INSERT () VALUES () is invalid SQL
-            if ($this->editable($table, creating: true) === []) return new Response("Table {$table} has no admin-editable columns", 422);
-            return $this->write("INSERT INTO \"{$table}\" DEFAULT VALUES", [], $table);
+            if ($this->editable($table, creating: true) === []) return $this->invalid($table, null, "Table {$table} has no admin-editable columns");
+            return $this->write("INSERT INTO \"{$table}\" DEFAULT VALUES", [], $table, null);
         }
         $cols = array_keys($data);
         $quoted = implode(', ', array_map(static fn(string $c): string => "\"{$c}\"", $cols));
         $marks  = implode(', ', array_fill(0, count($cols), '?'));
-        return $this->write("INSERT INTO \"{$table}\" ({$quoted}) VALUES ({$marks})", array_values($data), $table);
+        return $this->write("INSERT INTO \"{$table}\" ({$quoted}) VALUES ({$marks})", array_values($data), $table, null);
     }
 
     #[Auth]
@@ -306,11 +302,7 @@ final class AdminController
         if ($r = $this->deny($table)) return $r;
         $record = $this->row($table, $rid);
         if ($record === null) return new Response('Row not found', 404);
-        return $this->render('form', [
-            'table' => $table, 'record' => $record, 'columns' => $this->formColumns($table, creating: false),
-            'action' => "/admin/update/{$table}/{$rid}", 'title' => "Edit {$table} row {$rid}",
-            'creating' => false,
-        ]);
+        return $this->formPage($table, $rid, $record);
     }
 
     #[Auth] #[Post]
@@ -319,31 +311,79 @@ final class AdminController
         if ($r = $this->deny($table)) return $r;
         if ($this->row($table, $rid) === null) return new Response('Row not found', 404);
         [$data, $error] = $this->formData($table, creating: false);
-        if ($error !== null) return new Response($error, 422);
+        if ($error !== null) return $this->invalid($table, $rid, $error);
         if ($data === []) return Response::redirect("/admin/browse/{$table}");
         $sets = implode(', ', array_map(static fn(string $c): string => "\"{$c}\" = ?", array_keys($data)));
-        return $this->write("UPDATE \"{$table}\" SET {$sets} WHERE rowid = ?", [...array_values($data), $rid], $table);
+        return $this->write("UPDATE \"{$table}\" SET {$sets} WHERE rowid = ?", [...array_values($data), $rid], $table, $rid);
     }
 
     /**
      * Run a store or update write. A constraint the form cannot check (a
      * duplicate UNIQUE value, a foreign key with no parent, a CHECK), or a
      * non-integer sent to an INTEGER PRIMARY KEY (SQLite error 20, datatype
-     * mismatch), is a 422 carrying SQLite's own message, HTML-escaped; any
-     * other database error propagates.
+     * mismatch), re-shows the form with SQLite's own message; any other
+     * database error propagates. $rid is null for a store.
      *
      * @param list<mixed> $params
      */
-    private function write(string $sql, array $params, string $table): Response
+    private function write(string $sql, array $params, string $table, ?string $rid): Response
     {
         try {
             $this->db->query($sql, $params);
         } catch (\PDOException $e) {
             if ($e->getCode() !== '23000' && ($e->errorInfo[1] ?? null) !== 20) throw $e;
-            $message = (string) ($e->errorInfo[2] ?? 'a constraint failed'); // a trigger's RAISE() may quote the submitted value
-            return new Response('Could not save the row: ' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8'), 422);
+            // the view escapes the message: a trigger's RAISE() may quote the submitted value
+            return $this->invalid($table, $rid, 'Could not save the row: ' . (string) ($e->errorInfo[2] ?? 'a constraint failed'));
         }
         return Response::redirect("/admin/browse/{$table}");
+    }
+
+    /**
+     * A failed store or update: the same form again, inside the panel, with
+     * the error on top and every typed value kept (never a typed password).
+     * $rid is null for a store.
+     */
+    private function invalid(string $table, ?string $rid, string $error): Response
+    {
+        $creating = $rid === null;
+        $typed = [];
+        foreach ($this->formColumns($table, $creating) as $c) {
+            $name = (string) $c['name'];
+            if ($name === 'password_hash') continue;
+            $typed[$name] = str_starts_with($name, 'is_')
+                ? ($this->request->postStr($name) !== '' ? 1 : 0)
+                : $this->request->str($name);
+        }
+        $row = $creating ? [] : ($this->row($table, $rid) ?? []);
+        return new Response($this->formPage($table, $rid, $typed + $row, $error), 422);
+    }
+
+    /**
+     * The create form ($rid null) or the edit form. The edit side note lists
+     * the set-once values (keys, *_at) the form cannot change.
+     *
+     * @param array<array-key, mixed> $record
+     */
+    private function formPage(string $table, ?string $rid, array $record, ?string $error = null): string
+    {
+        $creating = $rid === null;
+        $columns = $this->formColumns($table, $creating);
+        $fixed = [];
+        if (!$creating) {
+            $editable = array_column($columns, 'name');
+            foreach ($this->schema->columns($table) as $c) {
+                $name = (string) $c['name'];
+                if (in_array($name, $editable, true) || $name === 'password_hash' || strtoupper((string) $c['type']) === 'BLOB') continue;
+                if (array_key_exists($name, $record)) $fixed[] = $name;
+            }
+        }
+        return $this->render('form', [
+            'table' => $table, 'record' => $record, 'columns' => $columns,
+            'fixed' => $fixed, 'foreign' => $this->schema->foreignKeys($table),
+            'action' => $creating ? "/admin/store/{$table}" : "/admin/update/{$table}/{$rid}",
+            'title' => $creating ? "New {$table} row" : "Edit {$table} row {$rid}",
+            'creating' => $creating, 'error' => $error,
+        ]);
     }
 
     #[Auth] #[Post]
@@ -632,7 +672,8 @@ final class AdminController
      * DEFAULT only when an INSERT leaves the column out, and an UPDATE has no
      * way to ask for it. So a NOT NULL column with a default is optional on
      * create (blank is left out, the default applies) and, on update,
-     * optional only when that default is '' (blank writes it).
+     * optional only when that default is '' (blank writes it). 'blank' is
+     * that outcome for the form's hint: the DEFAULT's SQL text, or null.
      *
      * @return list<array<array-key, mixed>>
      */
@@ -644,6 +685,10 @@ final class AdminController
             $notNullUnfilled = (int) $c['notnull'] === 1
                 && ($default === null || (!$creating && $default !== "''"));
             $c['required'] = $keyWithoutDefault || $notNullUnfilled;
+            // what a blank field gets, for the form's hint: the DEFAULT (create only), '' or nothing to say
+            $c['blank'] = $c['required'] ? null
+                : ($creating && $default !== null ? $default
+                : (!$creating && (int) $c['notnull'] === 1 && $default === "''" ? "''" : null));
             return $c;
         }, $this->editable($table, $creating));
     }

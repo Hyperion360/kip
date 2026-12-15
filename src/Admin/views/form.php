@@ -8,6 +8,9 @@
   </nav>
   <h1><?= $creating ? 'New ' . $this->e($table) . ' row' : 'Edit ' . $this->e($table) . ' row ' . $this->e($record['__rid'] ?? '') ?></h1>
 </header>
+<?php if (($error ?? null) !== null): ?>
+<p class="kip-form-error" role="alert"><?= $this->e($error) ?> Nothing was saved; fix the field below and save again.</p>
+<?php endif; ?>
 <div class="kip-two-col">
   <form class="kip-form" id="kip-row-form" method="post" action="<?= $this->e($action) ?>">
     <input type="hidden" name="_token" value="<?= $this->e($csrf) ?>">
@@ -38,6 +41,10 @@
       <?php else: ?>
       <input type="text" name="<?= $this->e($name) ?>" value="<?= $this->e($value) ?>"<?= $required ? ' required' : '' ?>>
       <?php endif; ?>
+      <?php if (isset($foreign[$name])): ?><span class="kip-help">Must match a row in <code><?= $this->e($foreign[$name]) ?></code>.</span><?php endif; ?>
+      <?php if (str_ends_with($name, '_at')): ?><span class="kip-help">Kip writes times as ISO 8601, like <code>2026-12-15T14:30:00+00:00</code>.</span><?php endif; ?>
+      <?php if ($c['blank'] === "''"): ?><span class="kip-help">Leave blank to save it empty.</span>
+      <?php elseif ($c['blank'] !== null): ?><span class="kip-help">Leave blank for the default, <code><?= $this->e($c['blank']) ?></code>.</span><?php endif; ?>
     </label>
     <?php endif; ?>
     <?php endforeach; ?>
@@ -46,15 +53,16 @@
   <aside class="kip-meta">
     <p class="kip-nav-title">Set by Kip</p>
     <dl>
-      <dt>id</dt><dd><?= $this->e($record['__rid'] ?? '') ?></dd>
-      <?php if (isset($record['created_at'])): ?><dt>created_at</dt><dd><?= $this->e($record['created_at']) ?></dd><?php endif; ?>
+      <?php if ($fixed === []): ?><dt>rowid</dt><dd><?= $this->e($record['__rid'] ?? '') ?></dd><?php endif; ?>
+      <?php foreach ($fixed as $f): ?><dt><?= $this->e($f) ?></dt><dd><?= $this->e($record[$f] ?? '') ?></dd><?php endforeach; ?>
     </dl>
     <p class="kip-help">Primary keys and <code>*_at</code> columns are set once, on create, and cannot be edited here.</p>
+    <a class="kip-delete-inline" href="/admin/confirmdelete/<?= $this->e($table) ?>/<?= $this->e($record['__rid'] ?? '') ?>">Delete this row…</a>
   </aside>
   <?php endif; ?>
 </div>
 <div class="kip-formbar">
-  <button class="kip-submit" type="submit" form="kip-row-form">Save changes</button>
+  <button class="kip-submit" type="submit" form="kip-row-form"><?= $creating ? 'Create row' : 'Save changes' ?></button>
   <a class="kip-cancel" href="/admin/browse/<?= $this->e($table) ?>">Cancel</a>
   <?php if (!$creating): ?><a class="kip-delete-link" href="/admin/confirmdelete/<?= $this->e($table) ?>/<?= $this->e($record['__rid'] ?? '') ?>">Delete this row…</a><?php endif; ?>
 </div>

@@ -334,4 +334,75 @@ final class AdminWriteTest extends TestCase
         $this->assertStringContainsString('Guarded', $res->body);
         $this->assertStringContainsString('Keep it', $res->body);
     }
+
+    public function test_a_failed_save_shows_the_form_again_with_the_error_and_the_typed_values(): void
+    {
+        $this->db->query("CREATE TABLE tags (id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, label TEXT)");
+        $this->db->query("INSERT INTO tags (slug) VALUES ('taken')");
+        $res = $this->client->postWithToken('/admin/store/tags', ['slug' => 'taken', 'label' => 'Typed label']);
+        $this->assertSame(422, $res->status);
+        $this->assertStringContainsString('role="alert"', $res->body);
+        $this->assertStringContainsString('UNIQUE constraint failed: tags.slug', $res->body);
+        $this->assertStringContainsString('value="Typed label"', $res->body);      // nothing to retype
+        $this->assertStringContainsString('action="/admin/store/tags"', $res->body); // the real form, inside the panel layout
+        $this->assertStringContainsString('href="/admin/browse/tags"', $res->body);
+    }
+
+    public function test_a_failed_update_shows_the_edit_form_again(): void
+    {
+        $this->client->postWithToken('/admin/store/posts', ['title' => 'Hi', 'body' => 'B']);
+        $res = $this->client->postWithToken('/admin/update/posts/1', ['title' => '', 'body' => 'Rewritten']);
+        $this->assertSame(422, $res->status);
+        $this->assertStringContainsString('title is required', $res->body);
+        $this->assertStringContainsString('action="/admin/update/posts/1"', $res->body);
+        $this->assertStringContainsString('Rewritten</textarea>', $res->body);
+    }
+
+    public function test_a_failed_save_never_echoes_a_typed_password(): void
+    {
+        $res = $this->client->postWithToken('/admin/store/users', ['email' => 'admin@x.com', 'password_hash' => 'sekrit-typed']);
+        $this->assertSame(422, $res->status);
+        $this->assertStringNotContainsString('sekrit-typed', $res->body);
+    }
+
+    public function test_create_form_says_what_a_blank_field_gets(): void
+    {
+        $this->db->query("CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0)");
+        $create = $this->client->get('/admin/create/categories')->body;
+        $this->assertStringContainsString('Leave blank for the default, <code>0</code>.', $create);
+        $this->assertStringContainsString('Leave blank to save it empty.', $create);
+    }
+
+    public function test_create_form_gives_timestamps_the_format_kip_writes(): void
+    {
+        $this->db->query('CREATE TABLE login_links (id INTEGER PRIMARY KEY, token TEXT NOT NULL, expires_at TEXT NOT NULL)');
+        $this->assertStringContainsString('ISO 8601', $this->client->get('/admin/create/login_links')->body);
+    }
+
+    public function test_a_foreign_key_field_names_the_table_it_points_at(): void
+    {
+        $this->db->query("CREATE TABLE user_prefs (user_id INTEGER PRIMARY KEY REFERENCES users (id), theme TEXT NOT NULL DEFAULT '')");
+        $this->assertStringContainsString('Must match a row in <code>users</code>.', $this->client->get('/admin/create/user_prefs')->body);
+    }
+
+    public function test_edit_form_shows_the_set_once_values_it_cannot_change(): void
+    {
+        $this->db->query("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '', expires_at TEXT NOT NULL)");
+        $this->db->query("INSERT INTO settings (key, value, expires_at) VALUES ('site_name', 'Vell', '2027-01-01')");
+        $edit = $this->client->get('/admin/edit/settings/1')->body;
+        $this->assertStringContainsString('<dt>key</dt><dd>site_name</dd>', $edit);
+        $this->assertStringContainsString('<dt>expires_at</dt><dd>2027-01-01</dd>', $edit);
+    }
+
+    public function test_edit_form_keeps_a_delete_link_for_narrow_screens(): void
+    {
+        $edit = $this->client->get('/admin/edit/users/1')->body;
+        $this->assertSame(2, substr_count($edit, 'href="/admin/confirmdelete/users/1"')); // the bar hides its link under 800px
+    }
+
+    public function test_create_button_says_create(): void
+    {
+        $this->assertStringContainsString('>Create row</button>', $this->client->get('/admin/create/posts')->body);
+        $this->assertStringContainsString('>Save changes</button>', $this->client->get('/admin/edit/users/1')->body);
+    }
 }
