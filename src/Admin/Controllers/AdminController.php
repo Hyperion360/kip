@@ -329,8 +329,8 @@ final class AdminController
      * Run a store or update write. A constraint the form cannot check (a
      * duplicate UNIQUE value, a foreign key with no parent, a CHECK), or a
      * non-integer sent to an INTEGER PRIMARY KEY (SQLite error 20, datatype
-     * mismatch), is a 422 carrying SQLite's own message, which names only
-     * the constraint and its columns; any other database error propagates.
+     * mismatch), is a 422 carrying SQLite's own message, HTML-escaped; any
+     * other database error propagates.
      *
      * @param list<mixed> $params
      */
@@ -340,7 +340,8 @@ final class AdminController
             $this->db->query($sql, $params);
         } catch (\PDOException $e) {
             if ($e->getCode() !== '23000' && ($e->errorInfo[1] ?? null) !== 20) throw $e;
-            return new Response('Could not save the row: ' . ($e->errorInfo[2] ?? 'a constraint failed'), 422);
+            $message = (string) ($e->errorInfo[2] ?? 'a constraint failed'); // a trigger's RAISE() may quote the submitted value
+            return new Response('Could not save the row: ' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8'), 422);
         }
         return Response::redirect("/admin/browse/{$table}");
     }

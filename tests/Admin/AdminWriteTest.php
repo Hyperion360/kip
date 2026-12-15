@@ -294,6 +294,16 @@ final class AdminWriteTest extends TestCase
         $this->assertSame('b', $this->db->one('SELECT slug FROM tags WHERE id = 2')['slug']);
     }
 
+    public function test_a_constraint_message_that_echoes_the_input_is_escaped(): void // pentest: RAISE() can quote NEW values
+    {
+        $this->db->query("CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)");
+        $this->db->query("CREATE TRIGGER notes_guard BEFORE INSERT ON notes BEGIN SELECT RAISE(ABORT, 'rejected: ' || NEW.body); END");
+        $res = $this->client->postWithToken('/admin/store/notes', ['body' => '<img src=x onerror=alert(1)>']);
+        $this->assertSame(422, $res->status);
+        $this->assertStringNotContainsString('<img', $res->body);
+        $this->assertStringContainsString('rejected: &lt;img src=x onerror=alert(1)&gt;', $res->body);
+    }
+
     public function test_edit_still_hides_key_and_timestamp_columns(): void
     {
         $this->db->query("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '', expires_at TEXT NOT NULL)");
