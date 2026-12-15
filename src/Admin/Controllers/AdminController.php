@@ -383,6 +383,8 @@ final class AdminController
             'action' => $creating ? "/admin/store/{$table}" : "/admin/update/{$table}/{$rid}",
             'title' => $creating ? "New {$table} row" : "Edit {$table} row {$rid}",
             'creating' => $creating, 'error' => $error,
+            // the theme toggle returns here; after a failed save the request path is the POST-only store or update route
+            'back' => $creating ? "/admin/create/{$table}" : "/admin/edit/{$table}/{$rid}",
         ]);
     }
 
