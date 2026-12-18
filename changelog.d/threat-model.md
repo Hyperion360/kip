@@ -1,0 +1,1 @@
+Added: a threat model page (docs/threat-model.md) that names the test behind each default defense, and composer check-docs now fails when a doc cites a test that no longer exists or links to a heading that does not exist
