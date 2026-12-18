@@ -295,6 +295,15 @@ final class CheckDocsTest extends TestCase
         }
     }
 
+    public function test_the_root_agent_contract_forbids_passing_a_check_by_weakening_it(): void
+    {
+        // The skeleton test pins the app copy; this pins the repo's own.
+        $this->assertStringContainsString(
+            'Never make a failing check pass by weakening it',
+            (string) @file_get_contents(dirname(__DIR__, 2) . '/AGENTS.md')
+        );
+    }
+
     public function test_the_threat_model_page_ships_and_cites_its_tests(): void
     {
         // Check 5 passes trivially on a doc set with no citations, so pin that

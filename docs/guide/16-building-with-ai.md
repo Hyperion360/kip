@@ -67,8 +67,10 @@ stack, the commands, the port rules, the commit identity, the writing
 style, and the hard invariants (every feature works with scripting
 disabled, enhancement scripts are vanilla and dependency-free, the
 performance contract from [chapter 15](15-performance-contract.md), no
-dependencies). Rules in a file the agent re-reads beat rules you repeat in
-chat. The skeleton ships a starting AGENTS.md with Kip's app-level rules;
+dependencies). Spell out one more rule: a failing check gets fixed, never
+weakened. Without it in writing, an agent short of a fix will raise the
+budget, skip the test, or loosen the assertion, and report green. Rules in
+a file the agent re-reads beat rules you repeat in chat. The skeleton ships a starting AGENTS.md with Kip's app-level rules;
 extend it rather than starting from a blank file.
 
 Track phases in a file the agent updates: a table of phases, plan

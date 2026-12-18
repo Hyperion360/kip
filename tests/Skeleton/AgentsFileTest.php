@@ -48,6 +48,16 @@ final class AgentsFileTest extends TestCase
         $this->assertStringContainsString('one query', (string) @file_get_contents(self::FILE));
     }
 
+    public function test_it_forbids_passing_a_check_by_weakening_it(): void
+    {
+        // An agent under pressure to finish raises a budget or skips a test
+        // unless its contract forbids that in so many words.
+        $this->assertStringContainsString(
+            'Never make a failing check pass by weakening it',
+            (string) @file_get_contents(self::FILE)
+        );
+    }
+
     public function test_it_contains_no_em_dash(): void
     {
         $this->assertStringNotContainsString("\u{2014}", (string) @file_get_contents(self::FILE));

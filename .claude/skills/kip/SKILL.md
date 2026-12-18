@@ -37,6 +37,8 @@ subscriptions with production-hardened Stripe billing.
   directory to PATH).
   In KipSaaS the suite alone is
   `PATH="/opt/homebrew/bin:$PATH" vendor/bin/phpunit`.
+- A failing check gets fixed, never weakened: no raised budget, skipped
+  test, loosened assertion, or new ignore without the owner's yes.
 - Zero runtime dependencies (Kip: php + ext-pdo only), JavaScript is
   enhancement only (works with scripting disabled; hand-written vanilla,
   no libraries, no build step), every framework class final (the abstract

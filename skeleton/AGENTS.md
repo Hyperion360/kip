@@ -37,6 +37,10 @@ Kip's user guide is at https://github.com/Hyperion360/kip/tree/main/docs/guide.
   token: the kernel checks same origin, so do not hand-roll a CSRF check
   (https://github.com/Hyperion360/kip/blob/main/docs/guide/06-security.md).
 - Add no Composer runtime dependency without the owner's explicit yes.
+- Never make a failing check pass by weakening it: do not add a second
+  query to a page's budget test, skip or delete a test, or loosen an
+  assertion to get a green run. Fix the code, or stop and report which
+  check fails and why. Only the owner can approve a weaker check.
 
 ## Where things go
 

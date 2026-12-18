@@ -47,6 +47,11 @@ the [user guide](docs/guide/README.md), [architecture](docs/architecture.md),
   third-party trees.
 - The framework is pre-1.0 with a written stability promise: boring upgrades,
   no rewrites. Breaking changes need a deprecation cycle first.
+- Never make a failing check pass by weakening it: no raised query budget,
+  skipped or deleted test, loosened assertion, new static-analysis ignore,
+  or new `scripts/check-docs.php` exception entry to get `composer check`
+  green. Fix the code, or stop and report which check fails and why. Only
+  the owner can approve a weaker check.
 
 ## Commands
 
