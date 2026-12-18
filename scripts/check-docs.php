@@ -26,6 +26,10 @@
 //   4. CLI chapter commands, every `bin/kip <command>` invocation in
 //                              docs/guide/08-cli.md uses a command that exists in
 //                              skeleton/bin/kip's match/arm array.
+//   5. Cited tests, every `tests/<path>.php::<method>` citation in the doc
+//                              set (fenced code blocks are ignored) names a
+//                              file under tests/ that defines that method, so
+//                              a page citing its enforcement cannot outlive it.
 
 declare(strict_types=1);
 
@@ -418,6 +422,44 @@ function checkCliChapter(string $repoRoot, array $commands): array
     return [ $details === [], $details, $stat ];
 }
 
+/* ------------------------------------------------- check 5: cited tests exist */
+
+/**
+ * A `tests/<path>.php::<method>` citation passes when the file exists under
+ * the repo's tests/ and declares `function <method>(`. The exact-name match
+ * (the `\s*\(` after the name) keeps a renamed test from surviving on a
+ * longer method that merely shares its prefix.
+ *
+ * @param list<string> $mdFiles
+ * @return array{0: bool, 1: list<string>, 2: string}
+ */
+function checkCitedTests(string $repoRoot, array $mdFiles): array
+{
+    $details = [];
+    $checked = 0;
+
+    foreach ($mdFiles as $file) {
+        $lines = stripFencedCode(explode("\n", (string) file_get_contents($file)));
+        foreach ($lines as $n => $line) {
+            preg_match_all('~(?<![\w/.-])tests/([A-Za-z0-9_/]+\.php)::([A-Za-z_][A-Za-z0-9_]*)~', $line, $m, PREG_SET_ORDER);
+            foreach ($m as [$citation, $path, $method]) {
+                $checked++;
+                $test = $repoRoot . '/tests/' . $path;
+                if (!is_file($test)) {
+                    $details[] = sprintf('%s:%d cites "%s" but tests/%s does not exist', rel($repoRoot, $file), $n + 1, $citation, $path);
+                    continue;
+                }
+                if (preg_match('/function\s+' . preg_quote($method, '/') . '\s*\(/', (string) file_get_contents($test)) !== 1) {
+                    $details[] = sprintf('%s:%d cites "%s" but tests/%s has no method %s', rel($repoRoot, $file), $n + 1, $citation, $path, $method);
+                }
+            }
+        }
+    }
+
+    $stat = sprintf('%d test citation(s) in %d file(s)', $checked, count($mdFiles));
+    return [ $details === [], $details, $stat ];
+}
+
 /* ------------------------------------------------------------------- main */
 
 $mdFiles = markdownSet($repoRoot);
@@ -431,6 +473,7 @@ $checks = [
     'Src file count claim'        => checkSrcFileCount($repoRoot, $mdFiles),
     'Referenced src/ paths exist' => checkReferencedSrcPaths($repoRoot, $mdFiles),
     'CLI chapter commands'        => checkCliChapter($repoRoot, kipCommands($repoRoot)),
+    'Cited tests exist'           => checkCitedTests($repoRoot, $mdFiles),
 ];
 
 $passed = 0;

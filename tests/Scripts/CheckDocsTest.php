@@ -53,7 +53,11 @@ final class CheckDocsTest extends TestCase
             file_put_contents($fixture . '/src/mod' . $i . '.php', "<?php // fixture\n");
         }
         foreach ($docs as $rel => $content) {
-            file_put_contents($fixture . '/' . $rel, $content);
+            $target = $fixture . '/' . $rel;
+            if (!is_dir(dirname($target))) {
+                mkdir(dirname($target), 0777, true);
+            }
+            file_put_contents($target, $content);
         }
         exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($fixture . '/scripts/check-docs.php') . ' 2>&1', $lines, $code);
         return [implode("\n", $lines), $code];
@@ -66,6 +70,93 @@ final class CheckDocsTest extends TestCase
             if (str_contains($line, 'Src file count claim')) return $line;
         }
         $this->fail('no Src file count claim line in output: ' . $output);
+    }
+
+    /**
+     * Docs every passing fixture needs: check 2's word-number claim, the
+     * sentence its exception ledger pins, and a CLI chapter for check 4.
+     */
+    private const PASSING_BASE = [
+        'docs/guide/README.md' => "Kip is two files.\n",
+        'docs/guide/11-testing.md' => "Measured on the blog example (4 files, 145 lines).\n",
+        'docs/guide/08-cli.md' => "# CLI\nNo invocations.\n",
+    ];
+
+    /** The check 5 result line, label plus stat, from a full script run. */
+    private function citedTestsLine(string $output): string
+    {
+        foreach (explode("\n", $output) as $line) {
+            if (str_contains($line, 'Cited tests exist')) return $line;
+        }
+        $this->fail('no Cited tests exist line in output: ' . $output);
+    }
+
+    public function test_a_citation_of_a_missing_test_file_fails_naming_the_doc_line(): void
+    {
+        // A page that says "enforced by tests/X.php::test_y" must not outlive
+        // the file: deleting or renaming it fails the run at the citing line.
+        [$out, $code] = $this->runCheckDocs(2, self::PASSING_BASE + [
+            'docs/threat-model.md' => "# Threat model\n\nEnforced by `tests/GoneTest.php::test_gone`.\n",
+        ]);
+        $this->assertSame(1, $code, $out);
+        $this->assertStringStartsWith('FAIL', $this->citedTestsLine($out));
+        $this->assertStringContainsString(
+            'docs/threat-model.md:3 cites "tests/GoneTest.php::test_gone" but tests/GoneTest.php does not exist',
+            $out
+        );
+    }
+
+    public function test_a_citation_of_a_missing_method_fails_naming_the_method(): void
+    {
+        // The file survives but the method was renamed: still a dead citation.
+        [$out, $code] = $this->runCheckDocs(2, self::PASSING_BASE + [
+            'tests/KeptTest.php' => "<?php\nfinal class KeptTest\n{\n    public function test_kept(): void {}\n}\n",
+            'docs/threat-model.md' => "# Threat model\n\nEnforced by `tests/KeptTest.php::test_renamed`.\n",
+        ]);
+        $this->assertSame(1, $code, $out);
+        $this->assertStringStartsWith('FAIL', $this->citedTestsLine($out));
+        $this->assertStringContainsString(
+            'docs/threat-model.md:3 cites "tests/KeptTest.php::test_renamed" but tests/KeptTest.php has no method test_renamed',
+            $out
+        );
+    }
+
+    public function test_a_method_that_only_shares_a_prefix_does_not_satisfy_a_citation(): void
+    {
+        // test_kept_longer exists, test_kept does not: a prefix match would
+        // keep a dead citation green.
+        [$out, $code] = $this->runCheckDocs(2, self::PASSING_BASE + [
+            'tests/KeptTest.php' => "<?php\nfinal class KeptTest\n{\n    public function test_kept_longer(): void {}\n}\n",
+            'docs/threat-model.md' => "# Threat model\n\nEnforced by `tests/KeptTest.php::test_kept`.\n",
+        ]);
+        $this->assertSame(1, $code, $out);
+        $this->assertStringContainsString('tests/KeptTest.php has no method test_kept', $out);
+    }
+
+    public function test_a_path_under_another_tests_folder_is_not_a_root_citation(): void
+    {
+        // The check resolves against the repo's own tests/. A path such as
+        // skeleton/tests/X.php::y names a different folder and is not counted,
+        // so it can neither fail the run nor pass as a root citation.
+        [$out, $code] = $this->runCheckDocs(2, self::PASSING_BASE + [
+            'docs/threat-model.md' => "# Threat model\n\nSee `skeleton/tests/GoneTest.php::test_gone`.\n",
+        ]);
+        $this->assertSame(0, $code, $out);
+        $this->assertStringContainsString('0 test citation(s)', $this->citedTestsLine($out));
+    }
+
+    public function test_a_valid_nested_citation_passes_and_fenced_code_is_ignored(): void
+    {
+        // A citation into a test subfolder resolves; one inside a fenced code
+        // block is an example, not a claim, and is skipped like checks 1 and 4 skip fences.
+        [$out, $code] = $this->runCheckDocs(2, self::PASSING_BASE + [
+            'tests/Sub/KeptTest.php' => "<?php\nfinal class KeptTest\n{\n    public function test_kept(): void {}\n}\n",
+            'docs/threat-model.md' => "# Threat model\n\nEnforced by `tests/Sub/KeptTest.php::test_kept`.\n\n```\ntests/GoneTest.php::test_gone\n```\n",
+        ]);
+        $this->assertSame(0, $code, $out);
+        $line = $this->citedTestsLine($out);
+        $this->assertStringStartsWith('PASS', $line);
+        $this->assertStringContainsString('1 test citation(s)', $line);
     }
 
     public function test_a_wrong_digit_claim_fails_and_a_missing_ledger_target_reads_as_stale(): void
