@@ -42,13 +42,13 @@ $repoRoot = dirname(__DIR__);
 
 /* ---------------------------------------------------------------- helpers */
 
-/** @return list<string> absolute paths of every markdown file in the doc set, plus the root AGENTS.md, the skeleton's AGENTS.md, and llms.txt agent files */
+/** @return list<string> absolute paths of every markdown file in the doc set, plus the root AGENTS.md, the skeleton's AGENTS.md, llms.txt, and SECURITY.md */
 function markdownSet(string $repoRoot): array
 {
     $files = [];
     foreach (
         [
-            'README.md', 'CHANGELOG.md', 'AGENTS.md', 'llms.txt',
+            'README.md', 'CHANGELOG.md', 'AGENTS.md', 'llms.txt', 'SECURITY.md',
             'skeleton/README.md', 'skeleton/AGENTS.md', 'examples/blog/README.md',
         ]
         as $rel

@@ -49,12 +49,14 @@ first time; after that, treat this as a reference you dip into.
 
 ## Companion pages
 
-Outside the numbered chapters there are three more pages:
+Outside the numbered chapters there are four more pages:
 [`../architecture.md`](../architecture.md) explains how the pieces fit
 together (request lifecycle, cache invalidation, security lanes),
 [`../versioning.md`](../versioning.md) is the versioning and stability
-contract, and [`../design-decisions.md`](../design-decisions.md) states
-what Kip will never include and why.
+contract, [`../design-decisions.md`](../design-decisions.md) states
+what Kip will never include and why, and
+[`../threat-model.md`](../threat-model.md) lists what Kip defends by
+default, the test behind each defense, what it trusts, and its known limits.
 
 ## Conventions used throughout
 

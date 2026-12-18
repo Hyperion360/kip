@@ -21,6 +21,8 @@
 - [Design decisions](docs/design-decisions.md): what Kip will never include
   and why.
 - [Versioning](docs/versioning.md): the stability and upgrade contract.
+- [Threat model](docs/threat-model.md): what Kip defends by default and the
+  test behind each defense, what it trusts, and its known limits.
 
 ## For coding agents
 

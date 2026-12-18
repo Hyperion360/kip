@@ -274,6 +274,14 @@ final class CheckDocsTest extends TestCase
         ]);
         $this->assertSame(1, $code, $out);
         $this->assertStringContainsString('llms.txt:3 broken link target "docs/also-nope.md"', $out);
+
+        [$out, $code] = $this->runCheckDocs(2, [
+            'SECURITY.md' => "Report to [policy](docs/missing-policy.md).\n",
+            'docs/guide/README.md' => "Kip is two files.\n",
+            'docs/guide/08-cli.md' => "# CLI\nNo invocations.\n",
+        ]);
+        $this->assertSame(1, $code, $out);
+        $this->assertStringContainsString('SECURITY.md:1 broken link target "docs/missing-policy.md"', $out);
     }
 
     public function test_root_agent_files_are_present_in_the_real_repo(): void
@@ -282,8 +290,23 @@ final class CheckDocsTest extends TestCase
         // so if either committed agent file is deleted or renamed, the real
         // gate narrows without failing. Pin their presence in the actual repo.
         $repo = dirname(__DIR__, 2);
-        foreach (['AGENTS.md', 'llms.txt'] as $file) {
+        foreach (['AGENTS.md', 'llms.txt', 'SECURITY.md'] as $file) {
             $this->assertFileExists($repo . '/' . $file, "{$file} missing: check-docs skips absent root files silently");
         }
+    }
+
+    public function test_the_threat_model_page_ships_and_cites_its_tests(): void
+    {
+        // Check 5 passes trivially on a doc set with no citations, so pin that
+        // the real page exists and keeps its citations. The floor is the
+        // page's citation count: dropping a row means lowering it in the same
+        // commit, where a reviewer sees it.
+        $page = (string) @file_get_contents(dirname(__DIR__, 2) . '/docs/threat-model.md');
+        $this->assertNotSame('', $page, 'docs/threat-model.md is missing or empty');
+        $this->assertGreaterThanOrEqual(
+            23,
+            preg_match_all('~`tests/[A-Za-z0-9_/]+\.php::[A-Za-z_][A-Za-z0-9_]*`~', $page),
+            'docs/threat-model.md lost cited tests'
+        );
     }
 }

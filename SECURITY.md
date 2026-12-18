@@ -2,7 +2,9 @@
 
 Kip's security posture is documented in the [user guide](docs/guide/README.md):
 login throttling, CSRF, session hardening, audit logging, and the page
-cache's poisoning defenses are covered chapter by chapter.
+cache's poisoning defenses are covered chapter by chapter. The
+[threat model](docs/threat-model.md) gathers them on one page, with the
+test that enforces each defense, what Kip trusts, and its known limits.
 
 ## Reporting a vulnerability
 
