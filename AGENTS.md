@@ -21,6 +21,18 @@ the [user guide](docs/guide/README.md), [architecture](docs/architecture.md),
 - `docs/`: tutorial, guide chapters, architecture, versioning, design decisions
 - `scripts/check-docs.php`: docs fidelity checker (must pass after any docs change)
 
+## Read first, by what you are changing
+
+| Before you change | Read first |
+|---|---|
+| A class in `src/` | [Architecture](docs/architecture.md) and [versioning](docs/versioning.md): the stability promise means deprecate before you break |
+| A page, a view, or the admin panel's interface | [Chapter 17, usability](docs/guide/17-usability.md), [chapter 4, views](docs/guide/04-views.md), and [chapter 12, admin panel](docs/guide/12-admin-panel.md) |
+| Any query a page runs | [Chapter 15, performance contract](docs/guide/15-performance-contract.md) |
+| A migration or the `Database` API | [Chapter 5, database and migrations](docs/guide/05-database-and-migrations.md) |
+| Sessions, CSRF, auth, uploads, webhooks, or error output | [Chapter 6, security](docs/guide/06-security.md), [chapter 13, uploads](docs/guide/13-uploads.md), and the [threat model](docs/threat-model.md) |
+| `skeleton/bin/kip` or `examples/blog/bin/kip` | [Chapter 8, CLI](docs/guide/08-cli.md); the two files stay byte-identical |
+| Any doc, guide chapter, or `llms.txt` | The writing style below; then run `composer check-docs` |
+
 ## Hard constraints (never violate)
 
 - Root `composer.json` `require` stays exactly `{"php": ">=8.3", "ext-pdo": "*"}`.

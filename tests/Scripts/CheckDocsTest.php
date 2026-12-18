@@ -304,6 +304,14 @@ final class CheckDocsTest extends TestCase
         );
     }
 
+    public function test_the_root_agent_contract_routes_each_change_to_a_doc(): void
+    {
+        // Check 1 verifies the table's links; this pins that the table exists.
+        $agents = (string) @file_get_contents(dirname(__DIR__, 2) . '/AGENTS.md');
+        $this->assertStringContainsString('## Read first, by what you are changing', $agents);
+        $this->assertStringContainsString('[threat model](docs/threat-model.md)', $agents);
+    }
+
     public function test_the_threat_model_page_ships_and_cites_its_tests(): void
     {
         // Check 5 passes trivially on a doc set with no citations, so pin that
