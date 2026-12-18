@@ -321,7 +321,7 @@ final class CheckDocsTest extends TestCase
         $page = (string) @file_get_contents(dirname(__DIR__, 2) . '/docs/threat-model.md');
         $this->assertNotSame('', $page, 'docs/threat-model.md is missing or empty');
         $this->assertGreaterThanOrEqual(
-            23,
+            25,
             preg_match_all('~`tests/[A-Za-z0-9_/]+\.php::[A-Za-z_][A-Za-z0-9_]*`~', $page),
             'docs/threat-model.md lost cited tests'
         );
