@@ -159,6 +159,39 @@ final class CheckDocsTest extends TestCase
         $this->assertStringContainsString('1 test citation(s)', $line);
     }
 
+    public function test_a_link_to_a_heading_that_does_not_exist_fails_naming_the_doc_line(): void
+    {
+        // A file-only check passes a link whose section heading was renamed:
+        // the reader lands at the top of the chapter and nothing fails.
+        [$out, $code] = $this->runCheckDocs(2, self::PASSING_BASE + [
+            'docs/a.md' => "# A\n\nSee [b](b.md#gone) and [top](#a).\n",
+            'docs/b.md' => "# B\n\n## Here\n",
+        ]);
+        $this->assertSame(1, $code, $out);
+        $this->assertStringContainsString('docs/a.md:3 broken anchor "b.md#gone": no heading in that file makes it', $out);
+        $this->assertStringNotContainsString('broken anchor "#a"', $out);
+    }
+
+    public function test_anchors_follow_heading_slug_rules(): void
+    {
+        // Slugs as the repository host builds them: lowercase, punctuation and
+        // code-span backticks dropped, spaces to hyphens, a repeated heading
+        // suffixed -1. A same-page #anchor is checked against its own file.
+        [$out, $code] = $this->runCheckDocs(2, self::PASSING_BASE + [
+            'docs/b.md' => "# B\n\n## The `Kip\\Auth` class, step 1\n\n## Here\n\n## Here\n",
+            'docs/a.md' => "# A\n\n[one](b.md#the-kipauth-class-step-1) [two](b.md#here-1) [three](#a)\n",
+        ]);
+        $this->assertSame(0, $code, $out);
+
+        // A heading inside fenced code makes no anchor.
+        [$out, $code] = $this->runCheckDocs(2, self::PASSING_BASE + [
+            'docs/b.md' => "# B\n\n```\n## Fenced\n```\n",
+            'docs/a.md' => "# A\n\n[four](b.md#fenced)\n",
+        ]);
+        $this->assertSame(1, $code, $out);
+        $this->assertStringContainsString('docs/a.md:3 broken anchor "b.md#fenced"', $out);
+    }
+
     public function test_a_wrong_digit_claim_fails_and_a_missing_ledger_target_reads_as_stale(): void
     {
         // The versioning page's count claim was wrong at 19 files once and nothing

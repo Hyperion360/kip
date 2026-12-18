@@ -11,7 +11,9 @@
 // Checks:
 //   1. Link integrity. Relative markdown links in the doc set (markdown
 //                              files plus the root AGENTS.md and llms.txt agent
-//                              files) resolve to existing files (fenced code
+//                              files) resolve to existing files, and a
+//                              #fragment on a link to a markdown file matches
+//                              one of that file's headings (fenced code
 //                              blocks are ignored).
 //   2. Src file count claims, every digit "<N> files" / "N-file" claim in the
 //                              doc set, plus the word-number claim in
@@ -100,6 +102,36 @@ function stripFencedCode(array $lines): array
     return $lines;
 }
 
+/**
+ * Anchors a markdown file's headings make, built the way the repository host
+ * builds them: lowercase; every character but letters, digits, whitespace,
+ * hyphens and underscores dropped; each whitespace character turned into a
+ * hyphen; a repeated slug suffixed -1, -2 in order. Headings inside fenced
+ * code make no anchor.
+ *
+ * @return array<string, true>
+ */
+function headingSlugs(string $file): array
+{
+    static $cache = [];
+    if (isset($cache[$file])) {
+        return $cache[$file];
+    }
+    $slugs = [];
+    $seen = [];
+    foreach (stripFencedCode(explode("\n", (string) file_get_contents($file))) as $line) {
+        if (preg_match('/^#{1,6}\s+(.+?)(?:\s+#+)?\s*$/', $line, $m) !== 1) {
+            continue;
+        }
+        $slug = (string) preg_replace('/[^\p{L}\p{N}\s_-]/u', '', mb_strtolower($m[1]));
+        $slug = (string) preg_replace('/\s/u', '-', $slug);
+        $n = $seen[$slug] ?? 0;
+        $seen[$slug] = $n + 1;
+        $slugs[$n === 0 ? $slug : $slug . '-' . $n] = true;
+    }
+    return $cache[$file] = $slugs;
+}
+
 /** Recursively count *.php files under a directory. */
 function countPhpFiles(string $dir): int
 {
@@ -128,6 +160,7 @@ function checkLinkIntegrity(string $repoRoot, array $mdFiles): array
 {
     $details = [];
     $checked = 0;
+    $anchors = 0;
 
     foreach ($mdFiles as $file) {
         $lines = stripFencedCode(explode("\n", (string) file_get_contents($file)));
@@ -145,29 +178,39 @@ function checkLinkIntegrity(string $repoRoot, array $mdFiles): array
                     str_starts_with($lower, 'http://')
                     || str_starts_with($lower, 'https://')
                     || str_starts_with($lower, 'mailto:')
-                    || str_starts_with($target, '#')
                 ) {
-                    continue; // external link or same-page anchor, not our concern
+                    continue; // external link, not our concern
                 }
-                $path = explode('#', $target, 2)[0]; // strip #anchor suffix
-                if ($path === '') {
-                    continue;
+                [$path, $fragment] = array_pad(explode('#', $target, 2), 2, '');
+                $resolved = $path === '' ? $file : $dir . '/' . $path;
+                if ($path !== '') {
+                    $checked++;
+                    if (!file_exists($resolved)) {
+                        $details[] = sprintf(
+                            '%s:%d broken link target "%s"',
+                            rel($repoRoot, $file),
+                            $n + 1,
+                            $target
+                        );
+                        continue;
+                    }
                 }
-                $checked++;
-                $resolved = $dir . '/' . $path;
-                if (!file_exists($resolved)) {
-                    $details[] = sprintf(
-                        '%s:%d broken link target "%s"',
-                        rel($repoRoot, $file),
-                        $n + 1,
-                        $target
-                    );
+                if ($fragment !== '' && str_ends_with($resolved, '.md')) {
+                    $anchors++;
+                    if (!isset(headingSlugs($resolved)[$fragment])) {
+                        $details[] = sprintf(
+                            '%s:%d broken anchor "%s": no heading in that file makes it',
+                            rel($repoRoot, $file),
+                            $n + 1,
+                            $target
+                        );
+                    }
                 }
             }
         }
     }
 
-    $stat = sprintf('%d relative link(s) in %d file(s)', $checked, count($mdFiles));
+    $stat = sprintf('%d relative link(s) and %d anchor(s) in %d file(s)', $checked, $anchors, count($mdFiles));
     return [ $details === [], $details, $stat ];
 }
 
