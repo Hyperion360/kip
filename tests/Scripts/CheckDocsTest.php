@@ -192,6 +192,16 @@ final class CheckDocsTest extends TestCase
         $this->assertStringContainsString('docs/a.md:3 broken anchor "b.md#fenced"', $out);
     }
 
+    public function test_a_heading_with_closing_hashes_makes_the_slug_without_them(): void
+    {
+        // "## Here ##" is the same heading as "## Here" in the host's renderer.
+        [$out, $code] = $this->runCheckDocs(2, self::PASSING_BASE + [
+            'docs/b.md' => "# B\n\n## Here ##\n",
+            'docs/a.md' => "# A\n\n[ok](b.md#here)\n",
+        ]);
+        $this->assertSame(0, $code, $out);
+    }
+
     public function test_a_wrong_digit_claim_fails_and_a_missing_ledger_target_reads_as_stale(): void
     {
         // The versioning page's count claim was wrong at 19 files once and nothing
