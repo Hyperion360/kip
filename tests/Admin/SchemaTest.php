@@ -33,6 +33,14 @@ final class SchemaTest extends TestCase
         $this->assertFalse((new Schema($this->db))->has('posts_fts_data'));
     }
 
+    public function test_tables_leaves_out_the_tables_kept_for_fts4_and_rtree_indexes(): void
+    {
+        // these use other suffixes than FTS5 (_segments, _segdir, _stat; _node, _rowid, _parent)
+        $this->db->query('CREATE VIRTUAL TABLE notes_fts USING fts4(body)');
+        $this->db->query('CREATE VIRTUAL TABLE places USING rtree(id, min_x, max_x)');
+        $this->assertSame(['posts', 'users'], (new Schema($this->db))->tables());
+    }
+
     public function test_has_rejects_unknown_and_metachar_names(): void
     {
         $this->assertTrue($this->schema->has('posts'));
