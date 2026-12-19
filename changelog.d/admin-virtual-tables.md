@@ -1,0 +1,1 @@
+Fixed: the admin database editor no longer lists virtual tables, such as an FTS5 search index, or the tables SQLite keeps for them (`*_data`, `*_idx`, `*_content` and the like). Saving a row in one returned a 500 or corrupted the index, and later saves to the tables it covers then failed with "database disk image is malformed". The read-only SQL browser still shows them.

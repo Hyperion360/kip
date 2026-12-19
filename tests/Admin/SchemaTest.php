@@ -23,6 +23,16 @@ final class SchemaTest extends TestCase
         $this->assertSame(['posts', 'users'], $this->schema->tables()); // _migrations and sqlite_* excluded
     }
 
+    public function test_tables_leaves_out_virtual_tables_and_the_tables_sqlite_keeps_for_them(): void
+    {
+        // a row typed into an FTS index's own tables corrupts it ("database disk image is malformed")
+        $this->db->query('CREATE VIRTUAL TABLE posts_fts USING fts5(title)');
+        $this->db->query("CREATE VIRTUAL TABLE posts_vocab USING fts5vocab(posts_fts, 'row')");
+        $this->db->query('CREATE TABLE posts_fts_notes (id INTEGER PRIMARY KEY)'); // a user table that only shares the prefix
+        $this->assertSame(['posts', 'posts_fts_notes', 'users'], (new Schema($this->db))->tables());
+        $this->assertFalse((new Schema($this->db))->has('posts_fts_data'));
+    }
+
     public function test_has_rejects_unknown_and_metachar_names(): void
     {
         $this->assertTrue($this->schema->has('posts'));

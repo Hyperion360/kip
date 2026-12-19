@@ -24,12 +24,23 @@ final class Schema
 
     public function __construct(private Database $db) {}
 
-    /** @return string[] user tables, framework ledger and sqlite internals excluded */
+    /**
+     * Suffixes of the tables SQLite creates and writes for a virtual table
+     * (FTS3/4, FTS5, R*Tree). A row typed into one corrupts the index.
+     */
+    private const SHADOW_SUFFIXES = ['content', 'data', 'idx', 'docsize', 'config', 'segments', 'segdir', 'stat', 'node', 'rowid', 'parent'];
+
+    /** @return string[] user tables; the framework ledger, sqlite internals, virtual tables and their shadow tables excluded */
     public function tables(): array
     {
+        // sqlite_master rather than pragma_table_list, which needs SQLite 3.37 (Kip supports 3.35)
+        $suffixes = "VALUES ('" . implode("'), ('", self::SHADOW_SUFFIXES) . "')"; // constants, never input
+        $shadow = "SELECT v.name || '_' || s.column1 FROM sqlite_master v, ({$suffixes}) s
+                   WHERE v.type = 'table' AND v.sql LIKE 'CREATE VIRTUAL TABLE%'";
         return $this->tables ??= array_column($this->db->all(
             "SELECT name FROM sqlite_master WHERE type = 'table'
-             AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT IN ('" . Migrator::LEDGER_TABLE . "') ORDER BY name"
+             AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT IN ('" . Migrator::LEDGER_TABLE . "')
+             AND sql NOT LIKE 'CREATE VIRTUAL TABLE%' AND name NOT IN ({$shadow}) ORDER BY name"
         ), 'name');
     }
 
