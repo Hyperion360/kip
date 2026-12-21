@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace Kip\Admin\Controllers;
 
+use Kip\Admin\Flag;
 use Kip\Admin\ReadOnlyConnection;
 use Kip\Admin\Schema;
 use Kip\App;
@@ -39,9 +40,10 @@ final class AdminController
     /**
      * Fail-closed, DEFAULT-DENY admin gate (eng-review D4: the single home for
      * all guard logic. Actions never inline these checks). #[Auth] guarantees
-     * a logged-in session; this adds: is_admin must be EXPLICITLY 1, a missing
-     * users table, missing column, missing row, or 0 all deny. When a table
-     * name is given it must also pass the Schema whitelist.
+     * a logged-in session; this adds: is_admin must be EXPLICITLY 1 (Flag::on(): never
+     * cast first), a missing users table, missing column, missing row, 0, or a
+     * value such as '1x' or 1.9 all deny. When a table name is given it must
+     * also pass the Schema whitelist.
      */
     private function deny(?string $table = null): ?Response
     {
@@ -58,7 +60,7 @@ final class AdminController
                 return new Response('Admin requires a users table with an is_admin column: see the admin guide chapter.', 403);
             }
         }
-        if ((int) ($row['is_admin'] ?? 0) !== 1) return new Response('Forbidden', 403);
+        if (!Flag::on($row['is_admin'] ?? null)) return new Response('Forbidden', 403);
         $this->adminEmail = (string) ($row['email'] ?? '');
         if ($table !== null && !$this->schema->has($table)) return new Response('Unknown table', 404);
         return null;

@@ -61,6 +61,14 @@ final class AdminSqlBrowserTest extends TestCase
         }
     }
 
+    public function test_the_data_page_shows_yes_only_for_an_exact_one(): void
+    {
+        $this->db->query("UPDATE users SET is_admin = '1x' WHERE id = 2");
+        $body = $this->client->get('/admin/data/users')->body;
+        $this->assertSame(1, substr_count($body, 'class="kip-chip">Yes</span>'));     // row 1 only
+        $this->assertSame(1, substr_count($body, 'class="kip-chip kip-chip-no">No</span>')); // row 2, the '1x'
+    }
+
     public function test_unknown_table_is_404(): void
     {
         $this->assertSame(404, $this->client->get('/admin/schema/nope')->status);

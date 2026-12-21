@@ -25,7 +25,7 @@
     </label>
     <?php elseif (str_starts_with($name, 'is_')): ?>
     <label class="kip-check">
-      <input type="checkbox" name="<?= $this->e($name) ?>" value="1"<?= (int) $value === 1 ? ' checked' : '' ?>>
+      <input type="checkbox" name="<?= $this->e($name) ?>" value="1"<?= \Kip\Admin\Flag::on($value) ? ' checked' : '' ?>>
       <span class="kip-check-body">
         <span class="kip-label"><?= $this->e($name) ?></span>
         <?php if ($table === 'users' && $name === 'is_admin'): ?>

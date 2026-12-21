@@ -27,7 +27,7 @@
         <?php if ($name === 'password_hash'): ?>
         <td data-label="<?= $this->e($name) ?>">••••</td> <?php /* never the hash, not even in a title */ ?>
         <?php elseif (str_starts_with($name, 'is_')): ?>
-        <td data-label="<?= $this->e($name) ?>"><?php if ($value === null): ?><span class="kip-nodata">&mdash;</span><?php else: ?><span class="kip-chip<?= (int) $value === 1 ? '' : ' kip-chip-no' ?>"><?= (int) $value === 1 ? 'Yes' : 'No' ?></span><?php endif; ?></td>
+        <td data-label="<?= $this->e($name) ?>"><?php if ($value === null): ?><span class="kip-nodata">&mdash;</span><?php else: ?><span class="kip-chip<?= \Kip\Admin\Flag::on($value) ? '' : ' kip-chip-no' ?>"><?= \Kip\Admin\Flag::on($value) ? 'Yes' : 'No' ?></span><?php endif; ?></td>
         <?php else: ?>
         <td data-label="<?= $this->e($name) ?>"<?= strtoupper((string) $c['type']) === 'INTEGER' || str_ends_with($name, '_at') ? ' class="kip-mono"' : '' ?>><?= $this->e($value ?? '') ?></td>
         <?php endif; ?>

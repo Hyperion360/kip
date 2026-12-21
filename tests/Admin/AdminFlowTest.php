@@ -3,6 +3,7 @@ namespace Kip\Tests\Admin;
 use Kip\App;
 use Kip\Database;
 use Kip\Testing\TestClient;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class AdminFlowTest extends TestCase
@@ -101,6 +102,55 @@ final class AdminFlowTest extends TestCase
     {
         $this->db->query('UPDATE users SET is_admin = 2 WHERE id = 1');
         $this->assertSame(403, $this->client->actingAs(1)->get('/admin')->status);
+    }
+
+    /**
+     * Each case rebuilds users with the given is_admin declaration and stores
+     * the SQL literal as written. The shipped migration's INTEGER column keeps
+     * '1x', 'true' and 1.9 as text and real (SQLite affinity cannot convert
+     * them), and an untyped column keeps everything verbatim, NULL included.
+     *
+     * @return array<string, array{string, string, int}>
+     */
+    public static function storedAdminValues(): array
+    {
+        return [
+            'INTEGER: 1 admits' => ['INTEGER NOT NULL DEFAULT 0', '1', 200],
+            "INTEGER: '1x' denies" => ['INTEGER NOT NULL DEFAULT 0', "'1x'", 403],
+            "INTEGER: 'true' denies" => ['INTEGER NOT NULL DEFAULT 0', "'true'", 403],
+            'INTEGER: 1.9 denies' => ['INTEGER NOT NULL DEFAULT 0', '1.9', 403],
+            "untyped: '1' admits" => ['', "'1'", 200],
+            "untyped: ' 1' denies" => ['', "' 1'", 403],
+            "untyped: '1.0' denies" => ['', "'1.0'", 403],
+            'untyped: NULL denies' => ['', 'NULL', 403],
+        ];
+    }
+
+    #[DataProvider('storedAdminValues')]
+    public function test_only_an_exact_one_opens_the_gate(string $declaration, string $literal, int $status): void
+    {
+        $this->db->query('DROP TABLE users');
+        $this->db->query("CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT UNIQUE, password_hash TEXT, is_admin $declaration)");
+        $this->db->query("INSERT INTO users (id, email, password_hash, is_admin) VALUES (1, 'a@x.com', 'h', $literal)");
+        $this->assertSame($status, $this->client->actingAs(1)->get('/admin')->status);
+    }
+
+    public function test_the_edit_form_ticks_is_admin_only_for_an_exact_one(): void
+    {
+        $this->db->query("UPDATE users SET is_admin = '1x' WHERE id = 2");
+        $admin = $this->client->actingAs(1);
+        $this->assertStringContainsString('name="is_admin" value="1" checked>', $admin->get('/admin/edit/users/1')->body);
+        $malformed = $admin->get('/admin/edit/users/2')->body;
+        $this->assertStringContainsString('name="is_admin" value="1">', $malformed);
+        $this->assertStringNotContainsString('name="is_admin" value="1" checked', $malformed);
+    }
+
+    public function test_the_browse_page_shows_yes_only_for_an_exact_one(): void
+    {
+        $this->db->query("UPDATE users SET is_admin = '1x' WHERE id = 2");
+        $body = $this->client->actingAs(1)->get('/admin/browse/users')->body;
+        $this->assertSame(1, substr_count($body, 'class="kip-chip">Yes</span>'));     // row 1 only
+        $this->assertSame(1, substr_count($body, 'class="kip-chip kip-chip-no">No</span>')); // row 2, the '1x'
     }
 
     public function test_rows_route_by_rowid_even_with_text_pk(): void // eng-review D2
