@@ -113,10 +113,17 @@ The heart of the panel: **default-deny, fail-closed**. Every action
 carries `#[Auth]` (a guest is redirected to login), then calls the
 single guard, `AdminController::deny()`. Actions never inline their
 own checks. `deny()` reads `is_admin` from the `users` row matching
-the session's `user_id`, and the value must be **explicitly 1**: a
-missing `users` table, a missing `is_admin` column (both surface as a
-caught `PDOException`), a missing row, or a plain `0` all deny with
-403. No error path opens the gate. The flag is re-read from the
+the session's `user_id`, and the value must be **explicitly 1**: the
+integer 1, the string `'1'` some drivers return in its place, or
+`true` from a PostgreSQL `BOOLEAN` column. The value is compared,
+never cast, so text such as `'1x'` and a decimal such as `1.9` deny
+even though PHP would cast both to 1. A missing `users` table, a
+missing `is_admin` column (both surface as a caught `PDOException`),
+a missing row, `NULL`, or a plain `0` all deny with 403. No error
+path opens the gate. The edit form's `is_admin` checkbox and the
+Yes/No chip on the browse and data pages read the value the same
+way, so they show yes only for a user the gate admits.
+The flag is re-read from the
 database every request, never cached in the session, so de-admining
 a user takes effect on their next request.
 
