@@ -35,10 +35,12 @@ final class Nav
         $loggedIn = $request->cookies !== [] && $session->get('user_id') !== null;
         $isAdmin = false;
         if ($loggedIn && $db !== null) {
-            $isAdmin = (bool) ($db->one(
+            // The admin gate's rule: on only for an exact 1 (never cast first),
+            // so the link never offers a panel that would answer 403.
+            $isAdmin = in_array($db->one(
                 'SELECT is_admin FROM users WHERE id = ?',
                 [$session->get('user_id')]
-            )['is_admin'] ?? false);
+            )['is_admin'] ?? null, [1, '1', true], true);
         }
         return [
             'title' => $title,

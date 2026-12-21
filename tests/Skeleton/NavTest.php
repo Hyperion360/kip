@@ -4,6 +4,7 @@ namespace Kip\Tests\Skeleton;
 use Kip\App;
 use Kip\Database;
 use Kip\Testing\TestClient;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once dirname(__DIR__, 2) . '/skeleton/app/src/Controllers/HomeController.php';
@@ -54,6 +55,23 @@ final class NavTest extends TestCase
     public function test_plain_user_nav_shows_logout_without_admin_link(): void
     {
         $this->client->actingAs(2);
+        $body = $this->client->get('/')->body;
+        $this->assertStringContainsString('Log out', $body);
+        $this->assertStringNotContainsString('href="/admin"', $body);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function malformedAdminValues(): array
+    {
+        return ["'1x'" => ["'1x'"], "'true'" => ["'true'"], '1.9' => ['1.9']];
+    }
+
+    /** The link follows the admin gate's rule (exactly 1), so it never offers a panel that answers 403. */
+    #[DataProvider('malformedAdminValues')]
+    public function test_a_malformed_is_admin_value_shows_no_admin_link(string $literal): void
+    {
+        $this->db->query("UPDATE users SET is_admin = $literal WHERE id = 1");
+        $this->client->actingAs(1);
         $body = $this->client->get('/')->body;
         $this->assertStringContainsString('Log out', $body);
         $this->assertStringNotContainsString('href="/admin"', $body);

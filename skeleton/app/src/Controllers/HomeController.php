@@ -16,10 +16,12 @@ final class HomeController
         // cacheable): the nav needs to know whether to offer the admin panel.
         $isAdmin = false;
         if ($loggedIn && $this->db !== null) {
-            $isAdmin = (bool) ($this->db->one(
+            // The admin gate's rule: on only for an exact 1 (never cast first),
+            // so the link never offers a panel that would answer 403.
+            $isAdmin = in_array($this->db->one(
                 'SELECT is_admin FROM users WHERE id = ?',
                 [$this->session->get('user_id')]
-            )['is_admin'] ?? false);
+            )['is_admin'] ?? null, [1, '1', true], true);
         }
         return $this->view->render('home/index', [
             'title' => 'Welcome to Kip',
