@@ -64,7 +64,7 @@ default, the test behind each defense, what it trusts, and its known limits.
   [`examples/blog`](../../examples/blog) unless a chapter says otherwise.
 - "How it works" sections at the end of most chapters cite the actual
   class and method names (`src/`). When in doubt, that source is smaller
-  and more readable than most frameworks' docs. 65 files, all of
+  and more readable than most frameworks' docs. 66 files, all of
   them short.
 - A limitation is documented as a limitation, not glossed over. If a
   chapter says something is an accepted risk or a known gap, that's the
