@@ -118,14 +118,13 @@ integer 1, the string `'1'` some drivers return in its place, or
 `true` from a PostgreSQL `BOOLEAN` column. The value is compared,
 never cast, so text such as `'1x'` and a decimal such as `1.9` deny
 even though PHP would cast both to 1. A missing `users` table, a
-missing `is_admin` column (both surface as a caught `PDOException`),
-a missing row, `NULL`, or a plain `0` all deny with 403. No error
-path opens the gate. The edit form's `is_admin` checkbox and the
-Yes/No chip on the browse and data pages read the value the same
-way, so they show yes only for a user the gate admits.
-The flag is re-read from the
-database every request, never cached in the session, so de-admining
-a user takes effect on their next request.
+missing `is_admin` column (both surface as a caught `PDOException`), a
+missing row, `NULL`, or a plain `0` all deny with 403. No error path
+opens the gate. The edit form's `is_admin` checkbox and the Yes/No
+chip on the browse and data pages read the value the same way, so they
+show yes only for a user the gate admits. The flag is re-read from the
+database every request, never cached in the session, so de-admining a
+user takes effect on their next request.
 
 Table names never reach SQL unchecked. Every URL-supplied table must
 pass `Schema::has()`, membership in `sqlite_master`, minus the

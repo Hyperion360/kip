@@ -1,1 +1,1 @@
-Security: the admin panel admits a user only when `users.is_admin` is exactly 1, so a stored `'1x'` or `1.9` (which PHP cast to 1) now gets 403, and the admin screens and the skeleton's and blog's admin links show it as no
+Security: the admin panel admits a user only when `users.is_admin` is exactly 1, so a stored `'1x'` or `1.9` (which PHP cast to 1) now gets 403, and the admin screens and the skeleton's and blog's admin links treat it as not an admin.

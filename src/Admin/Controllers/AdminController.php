@@ -40,10 +40,10 @@ final class AdminController
     /**
      * Fail-closed, DEFAULT-DENY admin gate (eng-review D4: the single home for
      * all guard logic. Actions never inline these checks). #[Auth] guarantees
-     * a logged-in session; this adds: is_admin must be EXPLICITLY 1 (Flag::on(): never
-     * cast first), a missing users table, missing column, missing row, 0, or a
-     * value such as '1x' or 1.9 all deny. When a table name is given it must
-     * also pass the Schema whitelist.
+     * a logged-in session; this adds: is_admin must be EXPLICITLY 1
+     * (Flag::on(): never cast first), a missing users table, missing column,
+     * missing row, 0, or a value such as '1x' or 1.9 all deny. When a table
+     * name is given it must also pass the Schema whitelist.
      */
     private function deny(?string $table = null): ?Response
     {
