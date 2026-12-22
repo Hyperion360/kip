@@ -135,7 +135,9 @@ The database is the second lock: the migration's CHECK refuses every
 `is_admin` write but integer 0 or 1, so a stray `'1x'` never reaches the
 gate at all. In a column declared some other way, such as `REAL`
 storing 1.0 or a MySQL `DECIMAL` returning `'1.00'`, the gate denies the
-value, because it is not exactly 1.
+value, because it is not exactly 1. Bind 0 or 1 when your own code
+writes the flag: PDO binds PHP `false` as an empty string, which the
+CHECK refuses.
 
 Table names never reach SQL unchecked. Every URL-supplied table must
 pass `Schema::has()`, membership in `sqlite_master`, minus the

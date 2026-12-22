@@ -43,13 +43,14 @@ final class IsAdminCheckTest extends TestCase
     {
         $cases = [];
         foreach (array_keys(self::MIGRATIONS) as $app) {
-            foreach (['1x' => '1x', 'true' => 'true', '1.9' => 1.9, '2' => 2, '-1' => -1, 'empty' => ''] as $label => $value) {
+            foreach (['1x' => '1x', 'true' => 'true', '1.9' => 1.9, '2' => 2, '-1' => -1, 'empty' => '', 'false' => false] as $label => $value) {
                 $cases["$app $label"] = [$app, $value];
             }
         }
         return $cases;
     }
 
+    /** PDO binds false as '', so it is refused too: bind 0 for a non-admin (chapter 12). */
     #[DataProvider('refusedValues')]
     public function test_the_migration_refuses_any_is_admin_but_0_or_1(string $app, mixed $value): void
     {
