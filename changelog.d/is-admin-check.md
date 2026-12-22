@@ -1,0 +1,1 @@
+Security: the skeleton's and the blog's is_admin migration adds a CHECK, so the database refuses any `users.is_admin` but integer 0 or 1, and chapter 12 gives an existing app a migration that adds the same CHECK and stores 0 for every value the gate already denied.

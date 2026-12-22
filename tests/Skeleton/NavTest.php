@@ -66,10 +66,16 @@ final class NavTest extends TestCase
         return ["'1x'" => ["'1x'"], "'true'" => ["'true'"], '1.9' => ['1.9']];
     }
 
-    /** The link follows the admin gate's rule (exactly 1), so it never offers a panel that answers 403. */
+    /**
+     * The link follows the admin gate's rule (exactly 1), so it never offers a panel
+     * that answers 403. The migration's CHECK refuses these values, so the test
+     * swaps in an unchecked column, the shape of an app made before the CHECK.
+     */
     #[DataProvider('malformedAdminValues')]
     public function test_a_malformed_is_admin_value_shows_no_admin_link(string $literal): void
     {
+        $this->db->query('ALTER TABLE users DROP COLUMN is_admin');
+        $this->db->query('ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0');
         $this->db->query("UPDATE users SET is_admin = $literal WHERE id = 1");
         $this->client->actingAs(1);
         $body = $this->client->get('/')->body;

@@ -21,11 +21,16 @@ and the sub-800px layout are CSS; the only state the browser holds is a
 Absence of the key (or of `db.dsn`) means the routes are never
 registered. `/admin` is a plain 404, not a hidden login screen.
 
-**2. The migration.** `003_add_users_is_admin.php` adds the gate column:
+**2. The migration.** `003_add_users_is_admin.php` adds the gate column,
+with a CHECK that makes the database refuse any value but integer 0 or 1:
 
 ```sql
 ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(is_admin) = 'integer' AND is_admin IN (0, 1))
 ```
+
+An app made before the CHECK shipped adds it with the migration in
+[adding the is_admin check to an existing app](#adding-the-is_admin-check-to-an-existing-app).
 
 Run `php bin/kip migrate` first ([chapter 5](05-database-and-migrations.md)).
 
@@ -126,6 +131,12 @@ show yes only for a user the gate admits. The flag is re-read from the
 database every request, never cached in the session, so de-admining a
 user takes effect on their next request.
 
+The database is the second lock: the migration's CHECK refuses every
+`is_admin` write but integer 0 or 1, so a stray `'1x'` never reaches the
+gate at all. In a column declared some other way, such as `REAL`
+storing 1.0 or a MySQL `DECIMAL` returning `'1.00'`, the gate denies the
+value, because it is not exactly 1.
+
 Table names never reach SQL unchecked. Every URL-supplied table must
 pass `Schema::has()`, membership in `sqlite_master`, minus the
 framework's `_migrations` ledger and SQLite's `sqlite_*` internals.
@@ -140,6 +151,36 @@ from [chapter 6](06-security.md)). Password-reset tokens travel in
 URLs, so `App::handle()` rewrites `/auth/reset/<token>` paths to
 `<redacted>` before the audit log sees them
 ([chapter 9](09-audit-log.md)). Raw tokens never persist.
+
+## Adding the is_admin check to an existing app
+
+The skeleton is a template, so an app made before the CHECK shipped
+keeps its unchecked column. SQLite cannot add a CHECK to a column in
+place, so this migration swaps in a checked column and copies the flag
+across. Save it as the next number in `app/migrations/`, for example
+`012_check_users_is_admin.sql`, and run `php bin/kip migrate`:
+
+```sql
+-- up
+ALTER TABLE users ADD COLUMN is_admin_checked INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(is_admin_checked) = 'integer' AND is_admin_checked IN (0, 1));
+UPDATE users SET is_admin_checked = 1
+    WHERE (typeof(is_admin) = 'integer' AND is_admin = 1)
+       OR (typeof(is_admin) = 'text' AND is_admin = '1');
+ALTER TABLE users DROP COLUMN is_admin;
+ALTER TABLE users RENAME COLUMN is_admin_checked TO is_admin;
+-- down
+ALTER TABLE users ADD COLUMN is_admin_unchecked INTEGER NOT NULL DEFAULT 0;
+UPDATE users SET is_admin_unchecked = is_admin;
+ALTER TABLE users DROP COLUMN is_admin;
+ALTER TABLE users RENAME COLUMN is_admin_unchecked TO is_admin;
+```
+
+The copy keeps exactly the users the gate admits today and stores 0 for
+every other value, so no one gains or loses the panel. A stored `'1x'`
+becomes 0 and stays 0 after a rollback. It needs SQLite 3.35 or newer
+(for `DROP COLUMN`), and it fails if an index, view, or trigger names
+`users.is_admin`; drop those first and recreate them after.
 
 ## Lockout recovery
 
