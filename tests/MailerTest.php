@@ -56,4 +56,41 @@ final class MailerTest extends TestCase
         $this->expectExceptionMessage('Could not write mail');
         @$m->send('you@example.com', 'S', 'B'); // the stream warning is expected; the throw is the contract
     }
+
+    public function test_html_is_sent_as_a_multipart_alternative(): void
+    {
+        $m = new Mailer(['transport' => 'log', 'log_path' => $this->log, 'from' => 'noreply@kip.test']);
+        $m->send('you@example.com', 'Hello', 'Plain body', [], '<p>HTML body</p>');
+        $out = (string) file_get_contents($this->log);
+        $this->assertStringContainsString('Content-Type: multipart/alternative; boundary="', $out);
+        $this->assertStringContainsString('Content-Type: text/plain; charset=utf-8', $out);
+        $this->assertStringContainsString('Content-Type: text/html; charset=utf-8', $out);
+        preg_match_all('~Content-Transfer-Encoding: base64\r\n\r\n(.*?)\r\n--~s', $out, $found);
+        $parts = array_map(static fn(string $b): string => (string) base64_decode((string) preg_replace('/\s+/', '', $b), true), $found[1]);
+        $this->assertContains('Plain body', $parts);
+        $this->assertContains('<p>HTML body</p>', $parts);
+    }
+
+    public function test_extra_headers_are_added(): void
+    {
+        $m = new Mailer(['transport' => 'log', 'log_path' => $this->log, 'from' => 'noreply@kip.test']);
+        $m->send('you@example.com', 'Hello', 'Body', [
+            'List-Unsubscribe' => '<https://kip.test/u/abc>',
+            'List-Unsubscribe-Post' => 'List-Unsubscribe=One-Click',
+        ]);
+        $out = (string) file_get_contents($this->log);
+        $this->assertStringContainsString("List-Unsubscribe: <https://kip.test/u/abc>\r\n", $out);
+        $this->assertStringContainsString("List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n", $out);
+    }
+
+    public function test_an_extra_header_cannot_inject_a_line_and_core_headers_are_closed(): void
+    {
+        $m = new Mailer(['transport' => 'log', 'log_path' => $this->log, 'from' => 'noreply@kip.test']);
+        $m->send('you@example.com', 'Hello', 'Body', ['List-Unsubscribe' => "<https://kip.test/u>\r\nBcc: victim@example.com"]);
+        $out = (string) file_get_contents($this->log);
+        $this->assertStringNotContainsString("\nBcc:", $out);
+        $this->assertStringNotContainsString("\r\nBcc:", $out);
+        $this->expectException(\InvalidArgumentException::class);
+        $m->send('you@example.com', 'Hello', 'Body', ['From' => 'evil@example.test']);
+    }
 }

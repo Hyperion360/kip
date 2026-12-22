@@ -1,62 +1,109 @@
 <?php // src/Mailer.php
-
 declare(strict_types=1);
 namespace Kip;
 
 /**
- * Plain-text transactional mail. Three transports:
+ * Plain-text or multipart (plain + HTML) transactional mail. Three transports:
  *   log. Append to a file (dev default; tests read it)
  *   mail, PHP's mail()
  *   smtp, minimal SMTP client (STARTTLS + AUTH LOGIN), zero dependencies
  * Header injection: CR/LF (and a leading "Bcc"-forming colon) cannot survive
- * line(). Every header value is flattened to one line.
+ * line(), which flattens To, Subject and From. Extra header values go through
+ * value(), which flattens CR/LF and keeps colons (list headers carry https:// URLs).
+ * Extra headers are limited to names of letters, digits and dashes and cannot
+ * replace From, To, Subject, Date or the MIME headers this class writes.
  */
 final class Mailer
 {
+    private const RESERVED = ['from', 'to', 'subject', 'date', 'mime-version', 'content-type', 'content-transfer-encoding'];
+
     /** @param array<string, mixed> $config */
     public function __construct(private array $config) {}
 
-    public function send(string $to, string $subject, string $body): void
+    /**
+     * @param array<string, string> $headers extra headers, e.g. ['List-Unsubscribe' => '<https://example.test/u>']
+     * @param string|null $html when set, sends multipart/alternative with this HTML part and $body as the plain part
+     */
+    public function send(string $to, string $subject, string $body, array $headers = [], ?string $html = null): void
     {
         $to = $this->line($to);
         $subject = $this->line($subject);
         $from = $this->line($this->config['from'] ?? 'noreply@localhost');
+        $extra = '';
+        foreach ($headers as $name => $value) {
+            $name = (string) $name;
+            if (preg_match('/^[A-Za-z][A-Za-z0-9-]*$/D', $name) !== 1 || in_array(strtolower($name), self::RESERVED, true)) {
+                throw new \InvalidArgumentException('Mail header not allowed: ' . $name);
+            }
+            $extra .= $name . ': ' . $this->value((string) $value) . "\r\n";
+        }
         match ($this->config['transport'] ?? 'log') {
-            'log'  => $this->toLog($to, $subject, $body, $from),
-            'mail' => $this->toMail($to, $subject, $body, $from),
-            'smtp' => $this->toSmtp($to, $subject, $body, $from),
+            'log'  => $this->toLog($to, $subject, $body, $from, $extra, $html),
+            'mail' => $this->toMail($to, $subject, $body, $from, $extra, $html),
+            'smtp' => $this->toSmtp($to, $subject, $body, $from, $extra, $html),
             default => throw new \RuntimeException('Unknown mail transport: ' . $this->config['transport']),
         };
     }
 
     private function line(string $v): string
     {
-        return str_replace(["\r", "\n", ':'], ['', ' ', ''], trim($v)); // colon strip kills header-forming payloads after CRLF removal; RFC addr-spec locals with colons are quoted-string exotica we accept losing
+        return str_replace(["\r", "\n", ':'], ['', ' ', ''], trim($v));
     }
 
-    private function headers(string $to, string $subject, string $from): string
+    /** Flatten one extra header value to a single line; colons stay, because list headers carry URLs (https://...). */
+    private function value(string $v): string
     {
-        return "From: {$from}\r\nTo: {$to}\r\nSubject: {$subject}\r\nDate: " . date('r')
-            . "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n";
+        return str_replace(["\r", "\n"], ['', ' '], trim($v));
     }
 
-    private function toLog(string $to, string $subject, string $body, string $from): void
+    /**
+     * Headers without To and Subject (From, MIME-Version, extra headers, Content-Type), then the body bytes.
+     *
+     * @return array{string, string}
+     */
+    private function compose(string $from, string $body, string $extra, ?string $html): array
+    {
+        $head = "From: {$from}\r\nMIME-Version: 1.0\r\n" . $extra;
+        if ($html === null) {
+            return [$head . "Content-Type: text/plain; charset=utf-8\r\n", $body];
+        }
+        $boundary = '=_kip_' . bin2hex(random_bytes(12));
+        $part = static fn(string $type, string $text): string =>
+            "--{$boundary}\r\nContent-Type: {$type}; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+            . chunk_split(base64_encode($text), 76, "\r\n");
+        return [
+            $head . "Content-Type: multipart/alternative; boundary=\"{$boundary}\"\r\n",
+            "This is a multi-part message in MIME format.\r\n"
+            . $part('text/plain', $body)
+            . $part('text/html', $html)
+            . "--{$boundary}--\r\n",
+        ];
+    }
+
+    private function message(string $to, string $subject, string $from, string $body, string $extra, ?string $html): string
+    {
+        [$head, $part] = $this->compose($from, $body, $extra, $html);
+        return "To: {$to}\r\nSubject: {$subject}\r\nDate: " . date('r') . "\r\n" . $head . "\r\n" . $part;
+    }
+
+    private function toLog(string $to, string $subject, string $body, string $from, string $extra, ?string $html): void
     {
         $path = $this->config['log_path'] ?? throw new \RuntimeException('mail.log_path is required for the log transport');
-        if (file_put_contents($path, $this->headers($to, $subject, $from) . "\r\n{$body}\r\n----\r\n", FILE_APPEND | LOCK_EX) === false) {
-            throw new \RuntimeException("Could not write mail to {$path}"); // silent loss is worse than a visible failure
+        if (file_put_contents($path, $this->message($to, $subject, $from, $body, $extra, $html) . "\r\n----\r\n", FILE_APPEND | LOCK_EX) === false) {
+            throw new \RuntimeException("Could not write mail to {$path}");
         }
     }
 
     /** Needs a configured sendmail in the environment. Not unit-testable portably (the SMTP path is the tested one). */
-    private function toMail(string $to, string $subject, string $body, string $from): void
+    private function toMail(string $to, string $subject, string $body, string $from, string $extra, ?string $html): void
     {
-        if (!mail($to, $subject, $body, "From: {$from}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8")) {
+        [$head, $part] = $this->compose($from, $body, $extra, $html);
+        if (!mail($to, $subject, $part, $head)) {
             throw new \RuntimeException('mail() reported failure');
         }
     }
 
-    private function toSmtp(string $to, string $subject, string $body, string $from): void
+    private function toSmtp(string $to, string $subject, string $body, string $from, string $extra, ?string $html): void
     {
         $host = $this->config['host'] ?? throw new \RuntimeException('mail.host is required for smtp');
         $port = (int) ($this->config['port'] ?? 587);
@@ -78,7 +125,7 @@ final class Mailer
                 }
                 $this->say($sock, 'EHLO kip', 250);
             }
-            if (isset($this->config['username'])) {
+            if (($this->config['username'] ?? '') !== '') {
                 $this->say($sock, 'AUTH LOGIN', 334);
                 $this->say($sock, base64_encode($this->config['username']), 334);
                 $this->say($sock, base64_encode($this->config['password'] ?? ''), 235);
@@ -87,8 +134,7 @@ final class Mailer
             $this->say($sock, "MAIL FROM:<{$fromAddr}>", 250);
             $this->say($sock, "RCPT TO:<{$to}>", 250);
             $this->say($sock, 'DATA', 354);
-            $payload = $this->headers($to, $subject, $from) . "\r\n"
-                . preg_replace('/^\./m', '..', $body) . "\r\n.";   // dot-stuffing, RFC 5321 §4.5.2
+            $payload = preg_replace('/^\./m', '..', $this->message($to, $subject, $from, $body, $extra, $html)) . "\r\n.";
             $this->say($sock, $payload, 250);
             fwrite($sock, "QUIT\r\n");
         } finally {
