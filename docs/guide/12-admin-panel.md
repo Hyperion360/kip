@@ -114,7 +114,7 @@ unsupported, stated plainly.
 
 ## The security model
 
-The heart of the panel: **default-deny, fail-closed**. Every action
+The panel is **default-deny, fail-closed**. Every action
 carries `#[Auth]` (a guest is redirected to login), then calls the
 single guard, `AdminController::deny()`. Actions never inline their
 own checks. `deny()` reads `is_admin` from the `users` row matching
