@@ -359,11 +359,12 @@ Below 800px the sidebar becomes a 56px top bar. The table list, the theme
 switcher, and the signed-in identity move into a menu that opens over the
 page; the menu and the two filter panels (logs, data view) are native
 `<details>` disclosures, closed or opened by the server (`open` renders
-when a filter is active) and toggled by the user. On desktop,
-`::details-content` support is detected with `@supports` and the panels
-are pinned open with their summary hidden; engines without it keep the
-summary as a working toggle, so the panel is always reachable. Data
-tables keep their real `<table>` markup and
+when a filter is active) and toggled by the user. The menu is pinned open
+from 800px and the filter panels from 600px: `::details-content` support
+is detected with `@supports` and the panel is shown with its summary
+hidden; engines without it keep the summary as a working toggle, so the
+panel is always reachable. Below 600px, data tables keep their real
+`<table>` markup and
 restyle into cards with `display:block`; each cell carries a `data-label`
 attribute so CSS can show the column name next to the value. Tap targets
 are at least 44px and form inputs render at 16px on small screens so iOS

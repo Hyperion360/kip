@@ -25,8 +25,9 @@ $back = $back ?? '/admin';
   --kip-danger:#9c2f1d;--kip-danger-btn:#9c2f1d;--kip-danger-btn-hover:#83261a;--kip-danger-btn-active:#6d2016;--kip-danger-soft:#f6e6e1;
   --kip-wash:#e7e5dc;--kip-head:#faf9f6;--kip-input-line:#8a867b;
   --kip-warn-bg:#f7ecd4;--kip-warn-text:#7a4d00;
-  --kip-chip-bg:#efede6;--kip-chip-text:#4b544e;
+  --kip-chip-bg:#e2dfd4;--kip-chip-text:#4b544e;
   --kip-btn-line:#8a867b;
+  --kip-tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23fff' stroke-width='2.2'/%3E%3C/svg%3E"); /* the checked box's mark: white on the dark green accent */
   --kip-code-bg:#17332b;--kip-code-text:#dcebe3;--kip-code-type:#e8cf9a;
   --kip-serif:ui-serif,'Iowan Old Style',Charter,'Bitstream Charter',Georgia,serif;
   --kip-mono:ui-monospace,'SF Mono',Menlo,monospace}
@@ -40,8 +41,9 @@ $back = $back ?? '/admin';
   --kip-danger:#f08a74;--kip-danger-btn:#b23b26;--kip-danger-btn-hover:#c4452e;--kip-danger-btn-active:#9a3220;--kip-danger-soft:#3a211b;
   --kip-wash:#232a26;--kip-head:#1f2522;--kip-input-line:#6e7872;
   --kip-warn-bg:#3a2e14;--kip-warn-text:#e8c270;
-  --kip-chip-bg:#242b27;--kip-chip-text:#b4bdb7;
+  --kip-chip-bg:#2e3632;--kip-chip-text:#b4bdb7;
   --kip-btn-line:#6e7872;
+  --kip-tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23141816' stroke-width='2.2'/%3E%3C/svg%3E");
   --kip-code-bg:#0c1411}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;
   --kip-bg:#141816;--kip-panel:#1b201d;--kip-side:#101311;
@@ -53,8 +55,9 @@ $back = $back ?? '/admin';
   --kip-danger:#f08a74;--kip-danger-btn:#b23b26;--kip-danger-btn-hover:#c4452e;--kip-danger-btn-active:#9a3220;--kip-danger-soft:#3a211b;
   --kip-wash:#232a26;--kip-head:#1f2522;--kip-input-line:#6e7872;
   --kip-warn-bg:#3a2e14;--kip-warn-text:#e8c270;
-  --kip-chip-bg:#242b27;--kip-chip-text:#b4bdb7;
+  --kip-chip-bg:#2e3632;--kip-chip-text:#b4bdb7;
   --kip-btn-line:#6e7872;
+  --kip-tick:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23141816' stroke-width='2.2'/%3E%3C/svg%3E");
   --kip-code-bg:#0c1411}}
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -164,7 +167,7 @@ h1{margin:0;font-family:var(--kip-serif);font-weight:400;font-size:44px;line-hei
 .kip-callout .kip-btn-solid{background:var(--kip-btn);flex:none}
 @media (max-width:799px){.kip-callout{flex-direction:column;align-items:flex-start;padding:18px 20px}.kip-callout .kip-btn-solid{background:transparent;border:1px solid var(--kip-btn);color:var(--kip-accent);min-height:44px}}
 
-.kip-tablewrap{background:var(--kip-panel);border:1px solid var(--kip-line);overflow-x:auto}
+.kip-tablewrap{position:relative;background:var(--kip-panel);border:1px solid var(--kip-line);overflow-x:auto} /* positioned, so the hidden Actions label stays inside the scroll and a wide table never widens the page */
 table{width:100%;border-collapse:collapse;font-size:14.5px}
 thead tr{background:var(--kip-head)}
 th{text-align:left;padding:12px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--kip-faint);border-bottom:1px solid var(--kip-line);white-space:nowrap}
@@ -180,7 +183,7 @@ tbody tr:last-child td{border-bottom:0}
 .kip-rowactions{white-space:nowrap;text-align:right}
 .kip-edit{padding:6px 10px;color:var(--kip-accent);font-weight:500}
 .kip-edit:hover{background:var(--kip-accent-soft);color:var(--kip-accent)}
-.kip-delete{padding:6px 10px;color:var(--kip-danger);font-weight:500}
+.kip-delete{margin-left:8px;padding:6px 10px;color:var(--kip-danger);font-weight:500} /* a gap between the safe and the destructive action */
 .kip-delete:hover{background:var(--kip-danger-soft);color:var(--kip-danger)}
 .kip-chip{display:inline-block;padding:3px 10px;background:var(--kip-accent-soft);color:var(--kip-accent);font-size:12.5px;font-weight:600}
 .kip-chip-no{background:var(--kip-chip-bg);color:var(--kip-chip-text)}
@@ -192,7 +195,7 @@ tbody tr:last-child td{border-bottom:0}
 .kip-pager-group{display:flex;gap:8px}
 .kip-pager-link{display:inline-flex;align-items:center;min-height:44px;padding:9px 14px;border:1px solid var(--kip-btn-line);background:var(--kip-panel);color:var(--kip-text);font-weight:500}
 .kip-pager-link:hover{border-color:var(--kip-accent);color:var(--kip-accent)}
-.kip-pager-link[aria-disabled="true"]{border-color:var(--kip-line);color:var(--kip-faintest);pointer-events:none}
+.kip-pager-link[aria-disabled="true"]{border-color:var(--kip-line);border-style:dashed;background:transparent;color:var(--kip-faintest);pointer-events:none} /* flat and dashed: no fill, so it cannot pass for the live button beside it */
 .kip-text-link{padding:9px 14px;color:var(--kip-accent);font-weight:500}
 .kip-text-link:hover{background:var(--kip-accent-soft)}
 
@@ -201,6 +204,7 @@ tbody tr:last-child td{border-bottom:0}
 .kip-label{font-size:14px;font-weight:600}
 .kip-required{font-weight:400;color:var(--kip-danger)}
 .kip-help{font-size:13px;color:var(--kip-faint);line-height:1.5}
+.kip-help code{white-space:nowrap} /* a command breaks only between words, never inside --admin */
 ::placeholder{color:var(--kip-faint);opacity:1} /* the engine default is a fixed grey that fails AA on the dark panel */
 input[type=text],input[type=password],input[type=number],select,textarea{width:100%;padding:11px 14px;border:1px solid var(--kip-input-line);border-radius:0;background:var(--kip-panel);color:var(--kip-text);font:inherit;font-size:15px}
 @media (max-width:799px){input[type=text],input[type=password],input[type=number],select,textarea{font-size:16px}}
@@ -208,6 +212,9 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 textarea{min-height:8rem}
 .kip-check{display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border:1px solid var(--kip-line);background:var(--kip-head);cursor:pointer}
 .kip-check input{width:20px;height:20px;margin:1px 0 0;accent-color:var(--kip-accent);flex:none} /* accent, not the button fill: the fill is under 3:1 on the dark panel */
+.kip-check input,.kip-filters-check input{appearance:none;-webkit-appearance:none;border:1px solid var(--kip-input-line);border-radius:0;background:var(--kip-panel);cursor:pointer} /* the native unchecked box is a grey fill in dark mode and reads as disabled; this one has the input edge */
+.kip-check input:checked,.kip-filters-check input:checked{background:var(--kip-accent) var(--kip-tick) center/85% no-repeat;border-color:var(--kip-accent)}
+@media (forced-colors:active){.kip-check input,.kip-filters-check input{appearance:auto;-webkit-appearance:auto}} /* system colors would erase the drawn mark; the native box keeps the state */
 .kip-check-body{display:flex;flex-direction:column;gap:4px}
 .kip-formbar{display:flex;align-items:center;gap:12px;padding-top:8px;border-top:1px solid var(--kip-line-soft);margin-top:4px}
 .kip-submit{padding:11px 22px;border:0;border-radius:0;background:var(--kip-btn);color:#fff;font:inherit;font-size:15px;font-weight:500;cursor:pointer}
@@ -274,18 +281,18 @@ textarea{min-height:8rem}
 .kip-filters[open] > summary::after{content:'\2212'}
 .kip-filters-active{font-weight:500;font-size:13px;color:var(--kip-accent)}
 @supports selector(.kip-filters::details-content){
-  @media (min-width:800px){
+  @media (min-width:600px){
     .kip-filters > summary{display:none}
     .kip-filters::details-content{content-visibility:visible;display:block}
   }
 }
 .kip-filters-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px;padding:18px 20px}
 .kip-filters-form label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600}
-.kip-filters-form select,.kip-filters-form input[type=text],.kip-filters-form input[type=number]{width:auto;min-width:110px;padding:9px 12px;font-weight:400;font-size:14px}
+.kip-filters-form select,.kip-filters-form input[type=text],.kip-filters-form input[type=number]{width:auto;min-width:110px;min-height:44px;padding:9px 12px;font-weight:400;font-size:14px} /* one shared height: a select's natural box is 3px shorter than a text input's */
 .kip-filters-check{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;font-size:14px;font-weight:400 !important;cursor:pointer}
 .kip-filters-check input{width:18px;height:18px;margin:0;accent-color:var(--kip-accent)}
 .kip-filters-actions{display:flex;gap:6px}
-.kip-filters-actions button{padding:10px 18px;border:0;border-radius:0;background:var(--kip-btn);color:#fff;font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+.kip-filters-actions button{min-height:44px;padding:10px 18px;border:0;border-radius:0;background:var(--kip-btn);color:#fff;font:inherit;font-size:14px;font-weight:500;cursor:pointer}
 .kip-filters-actions button:hover{background:var(--kip-btn-hover)}
 .kip-filters-actions a{display:flex;align-items:center;padding:10px 12px;color:var(--kip-body);font-size:14px}
 .kip-filters-actions a:hover{background:var(--kip-side);color:var(--kip-text)}
@@ -305,8 +312,8 @@ textarea{min-height:8rem}
 .kip-create pre{margin:0;padding:22px 24px;background:var(--kip-code-bg);color:var(--kip-code-text);font-family:var(--kip-mono);font-size:13px;line-height:1.75;overflow:auto;white-space:pre}
 .kip-sql-t{color:var(--kip-code-type)}
 
-/* tables become cards below 800px: the markup stays a real table */
-@media (max-width:799px){
+/* tables become cards below 600px, where a four-column row no longer fits: the markup stays a real table */
+@media (max-width:599px){
   .kip-tablewrap{background:transparent;border:0;overflow-x:auto} /* a row that is still too wide scrolls inside its own container, never the page */
   .kip-tablewrap table,.kip-tablewrap tbody,.kip-tablewrap tr,.kip-tablewrap td{display:block}
   .kip-tablewrap thead{display:none}
@@ -317,15 +324,15 @@ textarea{min-height:8rem}
   .kip-tablewrap td::before{content:attr(data-label);flex:none;padding-top:2px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--kip-faint)}
   .kip-tablewrap td:not([data-label])::before{content:none}
   .kip-tablewrap td.kip-rowactions{justify-content:stretch;gap:0;padding:0}
-  .kip-tablewrap td.kip-rowactions a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;outline-offset:-2px} /* full-width tap halves, mock M2; the focus ring draws inside the link, since the scrolling wrap clips anything past its edge */
+  .kip-tablewrap td.kip-rowactions a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;margin:0;outline-offset:-2px} /* full-width tap halves, mock M2; the focus ring draws inside the link, since the scrolling wrap clips anything past its edge */
 }
 
 /* phone touch targets: every form control, button, and standalone link is at least 44px tall */
 @media (max-width:799px){
   .kip-brand{min-height:44px;flex-wrap:wrap;align-content:center} /* the line centers in the 44px box; the logo and tag keep their shared baseline */
   .kip-card-name{display:block;line-height:44px;min-width:44px}
-  input[type=text],input[type=password],input[type=number],select,
-  .kip-filters-form select,.kip-filters-form input[type=text],.kip-filters-form input[type=number]{min-height:44px}
+  input[type=text],input[type=password],input[type=number],select{min-height:44px}
+  .kip-edit,.kip-delete{display:inline-flex;align-items:center;min-height:44px} /* tablet rows keep the table; their actions still get a full tap target */
   .kip-btn-ghost,.kip-btn-solid,.kip-text-link,.kip-tab,.kip-cancel,.kip-submit,.kip-filters-actions button,.kip-filters-actions a{display:inline-flex;align-items:center;min-height:44px}
   .kip-crumb{align-items:center;column-gap:10px;flex-wrap:nowrap} /* a wrapped trail would stack the 44px tap areas on top of each other */
   .kip-crumb>*{flex-shrink:0;white-space:nowrap}

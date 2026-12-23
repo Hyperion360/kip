@@ -88,7 +88,7 @@ without JavaScript. The preference itself is one `kip_theme` cookie at
 the site root, shared by the panel and any theme-aware public pages the
 app serves: one choice, one path, so the two surfaces cannot disagree.
 Below 800px the same markup restyles: the sidebar
-becomes a top bar and tables become cards, all CSS. Users who want a CSS
+becomes a top bar, and below 600px tables become cards, all CSS. Users who want a CSS
 framework add one themselves; Kip never ships or depends on one.
 
 JavaScript is the same story one level down: enhancement, not absence.
