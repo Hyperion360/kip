@@ -207,6 +207,7 @@ final class AdminContrastTokensTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('#@media \(max-width:799px\)\{\s*\.kip-tablewrap\{#', self::$css);
         $this->assertMatchesRegularExpression('#@supports selector\(\.kip-filters::details-content\)\{\s*@media \(min-width:600px\)#', self::$css);
         $this->assertMatchesRegularExpression('#@media \(max-width:799px\)\{[^@]*\.kip-edit,\.kip-delete\{[^}]*min-height:44px#', self::$css, 'row actions are touch-sized wherever the table shows on a touch layout');
+        $this->assertMatchesRegularExpression('#@media \(max-width:799px\)\{[^@]*td\.kip-rowactions\{padding-top:3px;padding-bottom:3px\}#', self::$css, 'the taller actions keep the row height and line up with the row text');
     }
 
     public function test_the_table_frame_contains_its_hidden_labels_so_a_wide_table_scrolls_inside_it(): void

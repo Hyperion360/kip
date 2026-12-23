@@ -333,6 +333,7 @@ textarea{min-height:8rem}
   .kip-card-name{display:block;line-height:44px;min-width:44px}
   input[type=text],input[type=password],input[type=number],select{min-height:44px}
   .kip-edit,.kip-delete{display:inline-flex;align-items:center;min-height:44px} /* tablet rows keep the table; their actions still get a full tap target */
+  td.kip-rowactions{padding-top:3px;padding-bottom:3px} /* so a 44px action centres on the row's first text line instead of pushing below it */
   .kip-btn-ghost,.kip-btn-solid,.kip-text-link,.kip-tab,.kip-cancel,.kip-submit,.kip-filters-actions button,.kip-filters-actions a{display:inline-flex;align-items:center;min-height:44px}
   .kip-crumb{align-items:center;column-gap:10px;flex-wrap:nowrap} /* a wrapped trail would stack the 44px tap areas on top of each other */
   .kip-crumb>*{flex-shrink:0;white-space:nowrap}
