@@ -130,6 +130,14 @@ itself, `Cc` and `Bcc` would name addresses the message never goes to
 contradict the body Kip builds. Values are flattened to one line like
 every other header; colons stay, because list headers carry URLs.
 
+A subject or extra header value with any non-ASCII character goes out
+as RFC 2047 encoded words (`=?UTF-8?B?...?=`), folded onto continuation
+lines, so mail servers that accept only 7-bit headers still deliver it.
+An ASCII value is sent exactly as written. The log transport records
+the encoded form, so a test that reads the log for a non-ASCII subject
+should look for the encoded words; the admin mail preview decodes them.
+The `From` address is not encoded: keep a display name in it ASCII.
+
 ## Guests, CSRF, and the token in the URL
 
 `remind` and `confirm` are guest POSTs (no `#[Auth]`), so they pass

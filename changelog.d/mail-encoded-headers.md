@@ -1,0 +1,1 @@
+Fixed: a non-ASCII subject or extra header value is sent as RFC 2047 encoded words (UTF-8, base64, folded under 76 characters a line) instead of raw 8-bit bytes, and the dev mail preview decodes them; the log transport now records a non-ASCII subject in its encoded form.

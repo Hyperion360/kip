@@ -121,4 +121,41 @@ final class MailerTest extends TestCase
         }
         $this->assertSame('', (string) file_get_contents($this->log), 'a refused header sends nothing');
     }
+
+    public function test_non_ascii_subject_and_header_values_are_sent_as_encoded_words(): void
+    {
+        $m = new Mailer(['transport' => 'log', 'log_path' => $this->log, 'from' => 'noreply@kip.test']);
+        $m->send('you@example.com', 'Café ✓', 'Body', ['X-Note' => 'señor']);
+        $out = (string) file_get_contents($this->log);
+        $this->assertStringContainsString("Subject: =?UTF-8?B?" . base64_encode('Café ✓') . "?=\r\n", $out);
+        $this->assertStringContainsString("X-Note: =?UTF-8?B?" . base64_encode('señor') . "?=\r\n", $out);
+        $this->assertSame(1, preg_match('/^[\x00-\x7F]*$/', explode("\r\n\r\n", $out, 2)[0]), 'the header block is 7-bit');
+    }
+
+    public function test_a_long_non_ascii_subject_folds_into_short_lines_that_split_no_character(): void
+    {
+        $m = new Mailer(['transport' => 'log', 'log_path' => $this->log, 'from' => 'noreply@kip.test']);
+        $subject = str_repeat('Ünïcödé ', 20);
+        $m->send('you@example.com', $subject, 'Body');
+        $head = explode("\r\n\r\n", (string) file_get_contents($this->log), 2)[0];
+        preg_match('/^Subject: (.*?)\r\n(?! )/ms', $head, $found);
+        $lines = explode("\r\n", 'Subject: ' . $found[1]);
+        $this->assertGreaterThan(1, count($lines));
+        foreach ($lines as $i => $line) {
+            $this->assertLessThanOrEqual(76, strlen($line));
+            if ($i > 0) $this->assertStringStartsWith(' ', $line);
+        }
+        preg_match_all('/=\?UTF-8\?B\?([A-Za-z0-9+\/=]+)\?=/', $found[1], $words);
+        foreach ($words[0] as $word) $this->assertLessThanOrEqual(75, strlen($word), 'RFC 2047 caps an encoded word at 75 characters');
+        $decoded = array_map(static fn(string $w): string => (string) base64_decode($w, true), $words[1]);
+        foreach ($decoded as $piece) $this->assertTrue(preg_match('//u', $piece) === 1, 'each word is whole UTF-8');
+        $this->assertSame(trim($subject), implode('', $decoded));
+    }
+
+    public function test_ascii_subject_is_sent_unchanged(): void
+    {
+        $m = new Mailer(['transport' => 'log', 'log_path' => $this->log, 'from' => 'noreply@kip.test']);
+        $m->send('you@example.com', 'Plain =?subject?=', 'Body');
+        $this->assertStringContainsString("Subject: Plain =?subject?=\r\n", (string) file_get_contents($this->log));
+    }
 }

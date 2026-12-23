@@ -13,7 +13,8 @@ namespace Kip;
  * Extra headers are limited to names of letters, digits and dashes and cannot
  * replace From, To, Subject, Date or the MIME headers this class writes. Cc and
  * Bcc are refused too: only To gets an SMTP RCPT, so either header would show
- * an address the message is never delivered to.
+ * an address the message is never delivered to. A non-ASCII Subject or extra
+ * header value is sent as RFC 2047 encoded words; From is not encoded.
  */
 final class Mailer
 {
@@ -29,7 +30,7 @@ final class Mailer
     public function send(string $to, string $subject, string $body, array $headers = [], ?string $html = null): void
     {
         $to = $this->line($to);
-        $subject = $this->line($subject);
+        $subject = $this->encoded($this->line($subject), strlen('Subject: '));
         $from = $this->line($this->config['from'] ?? 'noreply@localhost');
         $extra = '';
         foreach ($headers as $name => $value) {
@@ -37,7 +38,7 @@ final class Mailer
             if (preg_match('/^[A-Za-z][A-Za-z0-9-]*$/D', $name) !== 1 || in_array(strtolower($name), self::RESERVED, true) || stripos($name, 'content-') === 0) {
                 throw new \InvalidArgumentException('Mail header not allowed: ' . $name);
             }
-            $extra .= $name . ': ' . $this->value((string) $value) . "\r\n";
+            $extra .= $name . ': ' . $this->encoded($this->value((string) $value), strlen($name) + 2) . "\r\n";
         }
         match ($this->config['transport'] ?? 'log') {
             'log'  => $this->toLog($to, $subject, $body, $from, $extra, $html),
@@ -56,6 +57,33 @@ final class Mailer
     private function value(string $v): string
     {
         return str_replace(["\r", "\n"], ['', ' '], trim($v));
+    }
+
+    /**
+     * A header value with any non-ASCII byte becomes RFC 2047 encoded words
+     * (UTF-8, base64), folded onto continuation lines. Each word holds whole
+     * characters only, sized so its line stays within 78 characters after
+     * the $used characters already on it (the header name). Plain ASCII
+     * passes through unchanged.
+     */
+    private function encoded(string $v, int $used): string
+    {
+        if (preg_match('/[^\x20-\x7E]/', $v) !== 1) return $v;
+        $chars = preg_split('//u', $v, -1, PREG_SPLIT_NO_EMPTY) ?: str_split($v); // invalid UTF-8: whole bytes
+        $room = static fn(int $used): int => max(4, intdiv(76 - $used - strlen('=?UTF-8?B??='), 4) * 3);
+        $words = [];
+        $chunk = '';
+        $limit = $room($used);
+        foreach ($chars as $c) {
+            if ($chunk !== '' && strlen($chunk . $c) > $limit) {
+                $words[] = $chunk;
+                $chunk = '';
+                $limit = $room(1); // a continuation line starts with one space
+            }
+            $chunk .= $c;
+        }
+        $words[] = $chunk;
+        return implode("\r\n ", array_map(static fn(string $w): string => '=?UTF-8?B?' . base64_encode($w) . '?=', $words));
     }
 
     /**

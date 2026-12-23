@@ -532,10 +532,17 @@ final class AdminController
             $chunk = self::scrubUtf8($chunk);
             [$head, $body] = array_pad(explode("\r\n\r\n", $chunk, 2), 2, '');
             $headers = [];
+            $name = '';
             foreach (explode("\r\n", $head) as $line) {
+                if ($name !== '' && ($line[0] ?? '') === ' ') { // a folded continuation line
+                    $headers[$name] .= $line;
+                    continue;
+                }
                 [$name, $value] = array_pad(explode(': ', $line, 2), 2, '');
-                $headers[strtolower($name)] = $value;
+                $name = strtolower($name);
+                $headers[$name] = $value;
             }
+            $headers = array_map(self::decodeWords(...), $headers);
             $messages[] = [
                 'to' => $headers['to'] ?? '',
                 'subject' => $headers['subject'] ?? '',
@@ -544,6 +551,14 @@ final class AdminController
             ];
         }
         return [$messages, $older];
+    }
+
+    /** Decode Mailer's RFC 2047 UTF-8 base64 words; the space folded between two words is not text. */
+    private static function decodeWords(string $value): string
+    {
+        $pattern = '/=\?UTF-8\?B\?([A-Za-z0-9+\/=]*)\?=/i';
+        $value = (string) preg_replace('/(\?=)\s+(?==\?UTF-8\?B\?)/i', '$1', $value);
+        return self::scrubUtf8((string) preg_replace_callback($pattern, static fn(array $m): string => (string) base64_decode($m[1], true), $value));
     }
 
     /**

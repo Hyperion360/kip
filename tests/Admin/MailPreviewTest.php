@@ -185,6 +185,15 @@ final class MailPreviewTest extends TestCase
         $this->assertStringContainsString('Café crème, señor: ✓', $body);
     }
 
+    public function test_an_encoded_non_ascii_subject_is_shown_decoded(): void
+    {
+        $subject = str_repeat('Réinitialiser ✓ ', 8);
+        (new Mailer(['transport' => 'log', 'log_path' => $this->logPath]))->send('a@example.com', $subject, 'Body');
+        $body = $this->client()->actingAs(1)->get('/admin/mail')->body;
+        $this->assertStringContainsString(trim($subject), $body);
+        $this->assertStringNotContainsString('=?UTF-8?B?', $body);
+    }
+
     public function test_subject_and_body_are_escaped(): void
     {
         $this->send('a@example.com', '<img src=x onerror=alert(1)>', "<script>alert(2)</script>");
