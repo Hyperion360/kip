@@ -93,13 +93,13 @@ each time, and a deletion will never surprise you.
 
 ## What an upgrade looks like in practice
 
-Your app's `composer.json` pins something like `^0.8`. That constraint
-accepts `0.8.1`, `0.8.2`, … but not `0.9.0`, the policy in mechanical
+Your app's `composer.json` pins something like `^0.9`. That constraint
+accepts `0.9.1`, `0.9.2`, … but not `0.10.0`, the policy in mechanical
 form: PATCH releases (fixes only) flow to you automatically with
 `composer update`; MINOR releases (which may break) are opt-in, taken
 deliberately after reading the CHANGELOG. Kip's own apps (`skeleton/`,
 `examples/blog/`) carry the same constraint for the current
-MINOR (`^0.8@dev` today, since they install the framework from this
+MINOR (`^0.9@dev` today, since they install the framework from this
 repository's working tree), so every release has to survive the
 upgrade path it prescribes.
 

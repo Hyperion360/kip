@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "e5cee82c50bc42fe88e23da5a75d49d7",
+    "content-hash": "b33450812411e1dc3ab2a8d56dd8512f",
     "packages": [
         {
             "name": "kip/framework",
@@ -12,7 +12,7 @@
             "dist": {
                 "type": "path",
                 "url": "../..",
-                "reference": "e3a21053e7b933687468326b3039e02501ffe4e3"
+                "reference": "6593df2826aa3ddda4fa0418b6dce58614497b69"
             },
             "require": {
                 "ext-pdo": "*",
@@ -25,7 +25,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "0.8.x-dev"
+                    "dev-main": "0.9.x-dev"
                 }
             },
             "autoload": {
