@@ -120,6 +120,18 @@ PHP;
         $this->assertStringContainsString('QUIT', $log);
     }
 
+    public function test_an_empty_username_skips_auth(): void
+    {
+        [$addr, $logFile] = $this->spawn('plain');
+        [$host, $port] = explode(':', $addr);
+        $this->mailer(['host' => $host, 'port' => (int) $port, 'username' => '', 'password' => 'unused'])
+            ->send('you@example.com', 'S', 'B');
+        for ($i = 0; $i < 500 && !str_contains((string) ($log = @file_get_contents($logFile) ?: ''), 'QUIT'); $i++) usleep(10_000);
+        $log = (string) file_get_contents($logFile);
+        $this->assertStringContainsString('RCPT TO:<you@example.com>', $log);
+        $this->assertStringNotContainsString('AUTH', $log);
+    }
+
     public function test_auth_login_sends_base64_credentials(): void
     {
         [$addr, $logFile] = $this->spawn('auth');

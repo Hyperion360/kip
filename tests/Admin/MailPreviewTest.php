@@ -177,6 +177,14 @@ final class MailPreviewTest extends TestCase
         $this->assertStringNotContainsString('HTML</b>', $body, 'the HTML part is never rendered as markup');
     }
 
+    public function test_an_html_message_with_non_ascii_text_shows_it_decoded(): void
+    {
+        (new Mailer(['transport' => 'log', 'log_path' => $this->logPath]))
+            ->send('a@example.com', 'Hola', 'Café crème, señor: ✓', [], '<p>Café</p>');
+        $body = $this->client()->actingAs(1)->get('/admin/mail')->body;
+        $this->assertStringContainsString('Café crème, señor: ✓', $body);
+    }
+
     public function test_subject_and_body_are_escaped(): void
     {
         $this->send('a@example.com', '<img src=x onerror=alert(1)>', "<script>alert(2)</script>");

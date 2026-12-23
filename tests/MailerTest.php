@@ -108,4 +108,17 @@ final class MailerTest extends TestCase
         }
         $this->assertSame('', (string) file_get_contents($this->log), 'a refused header sends nothing');
     }
+
+    public function test_a_malformed_header_name_is_refused(): void
+    {
+        $m = new Mailer(['transport' => 'log', 'log_path' => $this->log, 'from' => 'noreply@kip.test']);
+        foreach (['X Bad', 'X-Ok:', "X-Ok\n", '1-Digit', '', 0] as $name) {
+            try {
+                $m->send('you@example.com', 'Hello', 'Body', [$name => 'v']);
+                $this->fail(var_export($name, true) . ' was accepted');
+            } catch (\InvalidArgumentException) {
+            }
+        }
+        $this->assertSame('', (string) file_get_contents($this->log), 'a refused header sends nothing');
+    }
 }
