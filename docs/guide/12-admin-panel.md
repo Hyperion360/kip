@@ -363,7 +363,7 @@ when a filter is active) and toggled by the user. The menu is pinned open
 from 800px and the filter panels from 600px: `::details-content` support
 is detected with `@supports` and the panel is shown with its summary
 hidden; engines without it keep the summary as a working toggle, so the
-panel is always reachable. Below 600px, data tables keep their real
+panel is always reachable. Below 640px, data tables keep their real
 `<table>` markup and
 restyle into cards with `display:block`; each cell carries a `data-label`
 attribute so CSS can show the column name next to the value. Tap targets

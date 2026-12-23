@@ -201,9 +201,9 @@ final class AdminContrastTokensTest extends TestCase
         $this->assertStringContainsString('.kip-help code{white-space:nowrap}', self::$css);
     }
 
-    public function test_tables_stay_tables_on_a_tablet_and_turn_into_cards_below_600px(): void
+    public function test_tables_stay_tables_on_a_tablet_and_turn_into_cards_below_640px(): void
     {
-        $this->assertMatchesRegularExpression('#@media \(max-width:599px\)\{\s*\.kip-tablewrap\{background:transparent#', self::$css);
+        $this->assertMatchesRegularExpression('#@media \(max-width:639px\)\{\s*\.kip-tablewrap\{background:transparent#', self::$css);
         $this->assertDoesNotMatchRegularExpression('#@media \(max-width:799px\)\{\s*\.kip-tablewrap\{#', self::$css);
         $this->assertMatchesRegularExpression('#@supports selector\(\.kip-filters::details-content\)\{\s*@media \(min-width:600px\)#', self::$css);
         $this->assertMatchesRegularExpression('#@media \(max-width:799px\)\{[^@]*\.kip-edit,\.kip-delete\{[^}]*min-height:44px#', self::$css, 'row actions are touch-sized wherever the table shows on a touch layout');

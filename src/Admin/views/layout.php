@@ -312,8 +312,8 @@ textarea{min-height:8rem}
 .kip-create pre{margin:0;padding:22px 24px;background:var(--kip-code-bg);color:var(--kip-code-text);font-family:var(--kip-mono);font-size:13px;line-height:1.75;overflow:auto;white-space:pre}
 .kip-sql-t{color:var(--kip-code-type)}
 
-/* tables become cards below 600px, where a four-column row no longer fits: the markup stays a real table */
-@media (max-width:599px){
+/* tables become cards below 640px, where a four-column row (623px wide) no longer fits: the markup stays a real table */
+@media (max-width:639px){
   .kip-tablewrap{background:transparent;border:0;overflow-x:auto} /* a row that is still too wide scrolls inside its own container, never the page */
   .kip-tablewrap table,.kip-tablewrap tbody,.kip-tablewrap tr,.kip-tablewrap td{display:block}
   .kip-tablewrap thead{display:none}
