@@ -192,6 +192,14 @@ final class MailerTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/[^\x00-\x7F]/', $headers);
     }
 
+    public function test_splitting_a_long_quoted_value_takes_linear_time(): void
+    {
+        $m = new Mailer(['transport' => 'log', 'log_path' => $this->log, 'from' => 'noreply@kip.test']);
+        $start = microtime(true);
+        $m->send('you@example.com', '"é" ' . str_repeat('a ', 100000), 'Body');
+        $this->assertLessThan(2.0, microtime(true) - $start, 'a 200 KB subject must not take seconds to encode');
+    }
+
     public function test_a_doubled_space_at_the_fold_never_leaves_a_line_of_only_whitespace(): void
     {
         $m = new Mailer(['transport' => 'log', 'log_path' => $this->log, 'from' => 'noreply@kip.test']);

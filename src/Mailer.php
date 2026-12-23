@@ -118,9 +118,17 @@ final class Mailer
     private function runs(string $v): array
     {
         $runs = [];
-        $words = substr_count($v, '"') % 2 === 0
-            ? (preg_split('/ (?=(?:[^"]*"[^"]*")*[^"]*$)/', $v) ?: [$v]) // split on spaces outside quotes
-            : explode(' ', $v); // unpaired quote: no quoted strings to keep whole
+        $words = [''];
+        $paired = substr_count($v, '"') % 2 === 0; // unpaired quote: no quoted strings to keep whole
+        $inQuote = false;
+        for ($i = 0, $n = strlen($v); $i < $n; $i++) { // one pass: split on spaces outside quotes
+            if ($v[$i] === ' ' && !$inQuote) {
+                $words[] = '';
+                continue;
+            }
+            if ($v[$i] === '"' && $paired) $inQuote = !$inQuote;
+            $words[array_key_last($words)] .= $v[$i];
+        }
         foreach ($words as $word) {
             $last = array_key_last($runs);
             $inRun = $last !== null && $runs[$last][0];
