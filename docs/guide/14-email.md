@@ -1,7 +1,7 @@
 # 14. Email and password reset
 
 Kip ships transactional email as a battery: `Kip\Mailer`
-(`src/Mailer.php`), plain text, three transports, zero dependencies
+(`src/Mailer.php`), plain text with an optional HTML part, three transports, zero dependencies
 beyond PHP itself. Its first-party consumer is the password-reset flow
 the skeleton's `AuthController` ships with.
 
@@ -101,6 +101,34 @@ Header injection is handled inside `Mailer`, not left to you:
 `Bcc:` payload: from the recipient, subject, and sender before any
 header line is built. A crafted address can smuggle inert words into a
 header value, never a new header.
+
+## HTML mail and extra headers
+
+`send()` takes two optional arguments after the body: an array of extra
+headers and an HTML version of the message.
+
+```php
+$mailer->send(
+    'reader@example.com',
+    'Your weekly digest',
+    "Read it at https://example.com/digest/42",
+    ['List-Unsubscribe' => '<https://example.com/unsubscribe/abc>'],
+    '<p>Read it <a href="https://example.com/digest/42">here</a>.</p>',
+);
+```
+
+With an HTML part, the message goes out as `multipart/alternative`: the
+plain body first, then the HTML, each base64-encoded, so a client that
+cannot show HTML still has the text. Write both; the plain body is the
+one every reader can open.
+
+Extra header names must be letters, digits, and dashes. `From`, `To`,
+`Cc`, `Bcc`, `Subject`, `Date`, `MIME-Version`, and any `Content-*`
+name throw an `InvalidArgumentException`: the first group Kip writes
+itself, `Cc` and `Bcc` would name addresses the message never goes to
+(only `To` gets an SMTP recipient), and a `Content-*` header would
+contradict the body Kip builds. Values are flattened to one line like
+every other header; colons stay, because list headers carry URLs.
 
 ## Guests, CSRF, and the token in the URL
 
@@ -287,8 +315,9 @@ failure to be a visible row instead of a log line.
 
 ## What isn't here
 
-- **Text-only.** Every message is `text/plain; charset=utf-8`, no
-  HTML email, no attachments, no multipart.
+- **No attachments, one recipient.** A message is plain text, or plain
+  text plus one HTML part. There are no attachments, inline images, or
+  `Cc`/`Bcc` recipients.
 - **No automatic retry, and the queue is opt-in.** `send()` is synchronous
   and never retries itself. It is bounded by the 5-second connect/read
   timeouts and a 30-second whole-conversation deadline. The skeleton's
@@ -315,7 +344,7 @@ failure to be a visible row instead of a log line.
 ## How it works
 
 `Mailer::send()` sanitizes its three header values through `line()`,
-then routes on a single `match` over the transport. `log` appends the
+checks each extra header name and flattens its value, then routes on a single `match` over the transport. `log` appends the
 headers and body to `log_path`; `mail` wraps PHP's `mail()`; anything
 else throws. `smtp` is a hand-rolled client: `fsockopen` the host,
 then `say()`/`expect()` pairs. `expect()` reads each reply line,

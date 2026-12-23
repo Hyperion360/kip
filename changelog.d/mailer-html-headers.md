@@ -1,0 +1,1 @@
+Added: `Mailer::send()` takes optional extra headers (such as `List-Unsubscribe`) and an HTML part, sent as `multipart/alternative` with the plain body first; `From`, `To`, `Cc`, `Bcc`, `Subject`, `Date`, `MIME-Version` and `Content-*` names are refused, and the dev mail preview shows an HTML message's plain part.

@@ -250,7 +250,8 @@ retention bounds that cost.
 `/admin/mail` shows what the `log` mail transport wrote, newest first:
 recipient, subject, date, and body, with `http` and `https` links
 clickable, so you can follow a password-reset link straight from the
-panel. It reads the last 1 MiB of the file and shows at most 50
+panel. A message sent with an HTML part shows its plain-text part; the
+HTML is never rendered. It reads the last 1 MiB of the file and shows at most 50
 messages; older ones stay in the file. If the newest message alone is
 larger than that window, the page says so and points you at the file.
 
