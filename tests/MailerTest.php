@@ -93,4 +93,19 @@ final class MailerTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $m->send('you@example.com', 'Hello', 'Body', ['From' => 'evil@example.test']);
     }
+
+    /** Only the To address gets an SMTP RCPT, so a Cc or Bcc header would leak an address it never delivers to. */
+    public function test_recipient_and_body_headers_are_refused_as_extra_headers(): void
+    {
+        $m = new Mailer(['transport' => 'log', 'log_path' => $this->log, 'from' => 'noreply@kip.test']);
+        foreach (['Cc', 'BCC', 'Content-Disposition', 'content-id'] as $name) {
+            try {
+                $m->send('you@example.com', 'Hello', 'Body', [$name => 'x@example.test']);
+                $this->fail("{$name} was accepted");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString($name, $e->getMessage());
+            }
+        }
+        $this->assertSame('', (string) file_get_contents($this->log), 'a refused header sends nothing');
+    }
 }

@@ -11,11 +11,13 @@ namespace Kip;
  * line(), which flattens To, Subject and From. Extra header values go through
  * value(), which flattens CR/LF and keeps colons (list headers carry https:// URLs).
  * Extra headers are limited to names of letters, digits and dashes and cannot
- * replace From, To, Subject, Date or the MIME headers this class writes.
+ * replace From, To, Subject, Date or the MIME headers this class writes. Cc and
+ * Bcc are refused too: only To gets an SMTP RCPT, so either header would show
+ * an address the message is never delivered to.
  */
 final class Mailer
 {
-    private const RESERVED = ['from', 'to', 'subject', 'date', 'mime-version', 'content-type', 'content-transfer-encoding'];
+    private const RESERVED = ['from', 'to', 'cc', 'bcc', 'subject', 'date', 'mime-version'];
 
     /** @param array<string, mixed> $config */
     public function __construct(private array $config) {}
@@ -32,7 +34,7 @@ final class Mailer
         $extra = '';
         foreach ($headers as $name => $value) {
             $name = (string) $name;
-            if (preg_match('/^[A-Za-z][A-Za-z0-9-]*$/D', $name) !== 1 || in_array(strtolower($name), self::RESERVED, true)) {
+            if (preg_match('/^[A-Za-z][A-Za-z0-9-]*$/D', $name) !== 1 || in_array(strtolower($name), self::RESERVED, true) || stripos($name, 'content-') === 0) {
                 throw new \InvalidArgumentException('Mail header not allowed: ' . $name);
             }
             $extra .= $name . ': ' . $this->value((string) $value) . "\r\n";
@@ -47,7 +49,7 @@ final class Mailer
 
     private function line(string $v): string
     {
-        return str_replace(["\r", "\n", ':'], ['', ' ', ''], trim($v));
+        return str_replace(["\r", "\n", ':'], ['', ' ', ''], trim($v)); // colon strip kills header-forming payloads after CRLF removal
     }
 
     /** Flatten one extra header value to a single line; colons stay, because list headers carry URLs (https://...). */
@@ -134,6 +136,7 @@ final class Mailer
             $this->say($sock, "MAIL FROM:<{$fromAddr}>", 250);
             $this->say($sock, "RCPT TO:<{$to}>", 250);
             $this->say($sock, 'DATA', 354);
+            // Dot-stuffing, RFC 5321 section 4.5.2: a line starting with a dot cannot end DATA early.
             $payload = preg_replace('/^\./m', '..', $this->message($to, $subject, $from, $body, $extra, $html)) . "\r\n.";
             $this->say($sock, $payload, 250);
             fwrite($sock, "QUIT\r\n");
