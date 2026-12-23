@@ -506,7 +506,7 @@ final class AdminController
     /**
      * Parse the tail of a log-transport file into messages, newest first.
      * Mailer::toLog() writes headers, a blank line, the body, then a line of
-     * four dashes. Reading starts at most MAIL_TAIL_BYTES from the end; a
+     * four dashes; an HTML message's body is a multipart one (see plainText()). Reading starts at most MAIL_TAIL_BYTES from the end; a
      * message cut by that start is dropped rather than shown half. The second
      * element says whether older material exists: the tail was truncated, or
      * more than MAIL_SHOWN complete messages were in it.
@@ -540,10 +540,29 @@ final class AdminController
                 'to' => $headers['to'] ?? '',
                 'subject' => $headers['subject'] ?? '',
                 'date' => $headers['date'] ?? '',
-                'parts' => self::linkParts($body),
+                'parts' => self::linkParts(self::plainText($headers['content-type'] ?? '', $body)),
             ];
         }
         return [$messages, $older];
+    }
+
+    /**
+     * The readable text of a logged body. A multipart/alternative message
+     * (Mailer's HTML mail) shows its base64 text/plain part, decoded; the HTML
+     * part is never shown, so the page renders no markup from the log.
+     */
+    private static function plainText(string $contentType, string $body): string
+    {
+        if (preg_match('~^multipart/alternative;\s*boundary="([^"]+)"~i', $contentType, $m) !== 1) {
+            return $body;
+        }
+        foreach (explode('--' . $m[1], $body) as $part) {
+            [$head, $text] = array_pad(explode("\r\n\r\n", ltrim($part, "\r\n"), 2), 2, '');
+            if (stripos($head, 'Content-Type: text/plain') === false) continue;
+            $decoded = stripos($head, 'Content-Transfer-Encoding: base64') === false ? $text : base64_decode(preg_replace('/\s+/', '', $text) ?? '', true);
+            return self::scrubUtf8($decoded === false ? $text : $decoded);
+        }
+        return $body;
     }
 
     /**

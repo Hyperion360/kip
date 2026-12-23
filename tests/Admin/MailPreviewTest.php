@@ -166,6 +166,17 @@ final class MailPreviewTest extends TestCase
         $this->assertStringContainsString('href="https://example.com/a"', $body);
     }
 
+    public function test_an_html_message_shows_its_plain_part_decoded_with_live_links(): void
+    {
+        (new Mailer(['transport' => 'log', 'log_path' => $this->logPath]))
+            ->send('a@example.com', 'Reset', 'Open https://example.com/auth/reset/t2 to reset.', [], '<p><b>HTML</b> part</p>');
+        $body = $this->client()->actingAs(1)->get('/admin/mail')->body;
+        $this->assertStringContainsString('href="https://example.com/auth/reset/t2"', $body);
+        $this->assertStringContainsString('to reset.', $body);
+        $this->assertStringNotContainsString('Content-Transfer-Encoding', $body);
+        $this->assertStringNotContainsString('HTML</b>', $body, 'the HTML part is never rendered as markup');
+    }
+
     public function test_subject_and_body_are_escaped(): void
     {
         $this->send('a@example.com', '<img src=x onerror=alert(1)>', "<script>alert(2)</script>");
