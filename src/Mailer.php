@@ -85,6 +85,7 @@ final class Mailer
             $col += strlen($atom);
         };
         $room = static fn(int $col): int => intdiv(76 - $col - strlen('=?UTF-8?B??='), 4) * 3;
+        $word = static fn(string $bytes): string => '=?UTF-8?B?' . base64_encode($bytes) . '?=';
         foreach ($this->runs($v) as [$encode, $text]) {
             if (!$encode) {
                 $put($text);
@@ -96,13 +97,13 @@ final class Mailer
             $chunk = '';
             foreach ($chars as $c) {
                 if ($chunk !== '' && strlen($chunk . $c) > $limit) {
-                    $put('=?UTF-8?B?' . base64_encode($chunk) . '?=');
+                    $put($word($chunk));
                     $chunk = '';
                     $limit = $room(1); // a continuation line starts with one space
                 }
                 $chunk .= $c;
             }
-            $put('=?UTF-8?B?' . base64_encode($chunk) . '?=');
+            $put($word($chunk));
         }
         return $out;
     }
