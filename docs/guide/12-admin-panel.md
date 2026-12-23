@@ -21,16 +21,18 @@ and the sub-800px layout are CSS; the only state the browser holds is a
 Absence of the key (or of `db.dsn`) means the routes are never
 registered. `/admin` is a plain 404, not a hidden login screen.
 
-**2. The migration.** `003_add_users_is_admin.php` adds the gate column,
-with a CHECK that makes the database refuse any value but integer 0 or 1:
+**2. The migrations.** `003_add_users_is_admin.php` adds the gate
+column, and `011_check_users_is_admin.sql` (`012` in the blog) rebuilds
+it with a CHECK that makes the database refuse any value but integer 0
+or 1:
 
 ```sql
-ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0
-    CHECK (typeof(is_admin) = 'integer' AND is_admin IN (0, 1))
+CHECK (typeof(is_admin) = 'integer' AND is_admin IN (0, 1))
 ```
 
-An app made before the CHECK shipped adds it with the migration in
-[adding the is_admin check to an existing app](#adding-the-is_admin-check-to-an-existing-app).
+An app made from an older skeleton copies that file in, as
+[adding the is_admin check to an existing app](#adding-the-is_admin-check-to-an-existing-app)
+shows.
 
 Run `php bin/kip migrate` first ([chapter 5](05-database-and-migrations.md)).
 
@@ -157,10 +159,13 @@ URLs, so `App::handle()` rewrites `/auth/reset/<token>` paths to
 ## Adding the is_admin check to an existing app
 
 The skeleton is a template, so an app made before the CHECK shipped
-keeps its unchecked column. SQLite cannot add a CHECK to a column in
-place, so this migration swaps in a checked column and copies the flag
-across. Save it as the next number in `app/migrations/`, for example
-`012_check_users_is_admin.sql`, and run `php bin/kip migrate`:
+keeps its unchecked column until it gains the migration. SQLite cannot
+add a CHECK to a column in place, so the migration swaps in a checked
+column and copies the flag across. Copy the skeleton's
+`app/migrations/011_check_users_is_admin.sql` into your app's
+`app/migrations/` under the next number, for example
+`012_check_users_is_admin.sql`, and run `php bin/kip migrate`. The file
+holds exactly this SQL:
 
 ```sql
 -- up

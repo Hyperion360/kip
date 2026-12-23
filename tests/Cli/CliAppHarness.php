@@ -27,7 +27,7 @@ trait CliAppHarness
         chmod($this->cliApp . '/bin/kip', 0755);
         copy($this->cliRepo . '/skeleton/config.php', $this->cliApp . '/config.php');
         if ($withMigrations) {
-            foreach (glob($this->cliRepo . '/skeleton/app/migrations/*.php') as $m) copy($m, $this->cliApp . '/app/migrations/' . basename($m));
+            foreach (glob($this->cliRepo . '/skeleton/app/migrations/*') as $m) copy($m, $this->cliApp . '/app/migrations/' . basename($m));
         }
         $src = var_export($this->cliRepo . '/src/', true);
         file_put_contents($this->cliApp . '/vendor/autoload.php',

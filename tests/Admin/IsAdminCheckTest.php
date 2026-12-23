@@ -9,15 +9,16 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The database is the second lock on the admin gate: the apps' is_admin
- * migration carries a CHECK that refuses every value but integer 0 or 1,
- * and chapter 12's upgrade migration adds the same CHECK to an older app.
+ * The database is the second lock on the admin gate: each app ships a
+ * migration that rebuilds is_admin with a CHECK refusing every value but
+ * integer 0 or 1, and chapter 12 prints that same migration for an older app.
  */
 final class IsAdminCheckTest extends TestCase
 {
+    /** Each app's column migration, then the migration that adds the CHECK. */
     private const MIGRATIONS = [
-        'skeleton' => '/skeleton/app/migrations/003_add_users_is_admin.php',
-        'blog' => '/examples/blog/app/migrations/011_add_users_is_admin.php',
+        'skeleton' => ['/skeleton/app/migrations/003_add_users_is_admin.php', '/skeleton/app/migrations/011_check_users_is_admin.sql'],
+        'blog' => ['/examples/blog/app/migrations/011_add_users_is_admin.php', '/examples/blog/app/migrations/012_check_users_is_admin.sql'],
     ];
 
     private ?string $tmp = null;
@@ -30,11 +31,20 @@ final class IsAdminCheckTest extends TestCase
         }
     }
 
-    private static function usersWith(string $app): Database
+    private ?Migrator $migrator = null;
+
+    /** A users table, then the app's two shipped is_admin migrations, run by the migrator. */
+    private function usersWith(string $app, ?Database $db = null): Database
     {
-        $db = new Database('sqlite::memory:');
+        $db ??= new Database('sqlite::memory:');
         $db->query('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT UNIQUE, password_hash TEXT)');
-        (require dirname(__DIR__, 2) . self::MIGRATIONS[$app])->up($db);
+        $this->tmp = sys_get_temp_dir() . '/kip-is-admin-check-' . bin2hex(random_bytes(4));
+        mkdir($this->tmp);
+        foreach (self::MIGRATIONS[$app] as $path) {
+            copy(dirname(__DIR__, 2) . $path, $this->tmp . '/' . basename($path));
+        }
+        $this->migrator = new Migrator($db, $this->tmp);
+        $this->migrator->migrate();
         return $db;
     }
 
@@ -54,7 +64,7 @@ final class IsAdminCheckTest extends TestCase
     #[DataProvider('refusedValues')]
     public function test_the_migration_refuses_any_is_admin_but_0_or_1(string $app, mixed $value): void
     {
-        $db = self::usersWith($app);
+        $db = $this->usersWith($app);
         $db->query("INSERT INTO users (email, password_hash) VALUES ('a@x.com', 'h')");
         foreach (['INSERT INTO users (email, password_hash, is_admin) VALUES (\'b@x.com\', \'h\', ?)', 'UPDATE users SET is_admin = ? WHERE id = 1'] as $sql) {
             try {
@@ -83,7 +93,7 @@ final class IsAdminCheckTest extends TestCase
     #[DataProvider('acceptedValues')]
     public function test_the_migration_accepts_0_and_1_however_they_are_bound(string $app, mixed $value, int $stored): void
     {
-        $db = self::usersWith($app);
+        $db = $this->usersWith($app);
         $db->query("INSERT INTO users (email, password_hash, is_admin) VALUES ('a@x.com', 'h', ?)", [$value]);
         $this->assertSame($stored, $db->one('SELECT is_admin FROM users')['is_admin']);
     }
@@ -97,10 +107,25 @@ final class IsAdminCheckTest extends TestCase
     #[DataProvider('apps')]
     public function test_the_migration_still_rolls_back(string $app): void
     {
-        $db = self::usersWith($app);
-        (require dirname(__DIR__, 2) . self::MIGRATIONS[$app])->down($db);
-        $columns = array_column($db->all('PRAGMA table_info(users)'), 'name');
-        $this->assertNotContains('is_admin', $columns);
+        $db = new Database('sqlite::memory:');
+        $db->query('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT UNIQUE, password_hash TEXT)');
+        $this->tmp = sys_get_temp_dir() . '/kip-is-admin-check-' . bin2hex(random_bytes(4));
+        mkdir($this->tmp);
+        [$column, $check] = self::MIGRATIONS[$app];
+        copy(dirname(__DIR__, 2) . $column, $this->tmp . '/' . basename($column));
+        $migrator = new Migrator($db, $this->tmp);
+        $migrator->migrate();
+        copy(dirname(__DIR__, 2) . $check, $this->tmp . '/' . basename($check));
+        $migrator->migrate();
+        $db->query("INSERT INTO users (email, is_admin) VALUES ('admin@x.com', 1), ('user@x.com', 0)");
+
+        $migrator->rollback();
+        $this->assertSame(['admin@x.com' => 1, 'user@x.com' => 0], array_column($db->all('SELECT email, is_admin FROM users ORDER BY email'), 'is_admin', 'email'), 'undoing the CHECK keeps every flag');
+        $db->query("UPDATE users SET is_admin = 2 WHERE email = 'user@x.com'");
+        $this->assertSame(2, $db->all("SELECT is_admin FROM users WHERE email = 'user@x.com'")[0]['is_admin'], 'the restored column has no CHECK');
+
+        $migrator->rollback();
+        $this->assertNotContains('is_admin', array_column($db->all('PRAGMA table_info(users)'), 'name'));
     }
 
     /** The ticked and unticked checkbox write 1 and 0, so the admin form never trips the CHECK. */
@@ -114,8 +139,7 @@ final class IsAdminCheckTest extends TestCase
             'views' => dirname(__DIR__) . '/Fixtures/views',
         ]);
         $db = $app->container->make(Database::class);
-        $db->query('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT UNIQUE, password_hash TEXT)');
-        (require dirname(__DIR__, 2) . self::MIGRATIONS['skeleton'])->up($db);
+        $this->usersWith('skeleton', $db);
         $db->query("INSERT INTO users (email, password_hash, is_admin) VALUES ('admin@x.com', 'h', 1), ('user@x.com', 'h', 0)");
         $client = (new TestClient($app))->actingAs(1);
 
@@ -126,6 +150,15 @@ final class IsAdminCheckTest extends TestCase
         $unticked = $client->postWithToken('/admin/update/users/2', ['email' => 'user@x.com', 'password_hash' => '']);
         $this->assertSame(302, $unticked->status);
         $this->assertSame(0, $db->one('SELECT is_admin FROM users WHERE id = 2')['is_admin']);
+    }
+
+    /** The guide prints the same migration both apps ship, so an older app copies the tested file. */
+    public function test_the_guide_prints_the_migration_the_apps_ship(): void
+    {
+        $guide = (string) file_get_contents($this->upgradeMigrationDir() . '/012_check_users_is_admin.sql');
+        foreach (self::MIGRATIONS as $paths) {
+            $this->assertSame($guide, file_get_contents(dirname(__DIR__, 2) . $paths[1]));
+        }
     }
 
     /** Chapter 12's upgrade migration, read from the guide so the published copy is the tested one. */
