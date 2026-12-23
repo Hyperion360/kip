@@ -140,7 +140,7 @@ whole, quotes included, so `"Doe, José" <jose@example.com>` stays one
 name. An ASCII value is sent exactly as written. The log transport records
 the encoded form, so a test that reads the log for a non-ASCII subject
 should look for the encoded words; the admin mail preview decodes them.
-The `From` address is not encoded: keep a display name in it ASCII.
+The `To` and `From` addresses are not encoded: keep a display name in them ASCII.
 
 ## Guests, CSRF, and the token in the URL
 
