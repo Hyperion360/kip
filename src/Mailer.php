@@ -72,23 +72,7 @@ final class Mailer
      */
     private function encoded(string $v, int $used): string
     {
-        $wide = static fn(string $s): bool => preg_match('/[^\x20-\x7E]/', $s) === 1;
-        if (!$wide($v)) return $v;
-        $runs = []; // [encode?, text]
-        $words = substr_count($v, '"') % 2 === 0
-            ? (preg_split('/ (?=(?:[^"]*"[^"]*")*[^"]*$)/', $v) ?: [$v]) // split on spaces outside quotes
-            : explode(' ', $v); // unpaired quote: no quoted strings to keep whole
-        foreach ($words as $word) {
-            $last = array_key_last($runs);
-            $inRun = $last !== null && $runs[$last][0];
-            $quoted = strlen($word) > 1 && $word[0] === '"' && $word[-1] === '"';
-            $encode = ($wide($word) && ($quoted || strpbrk($word, '<@') === false)) || ($word === '' && $inRun); // a doubled space stays inside the word
-            if ($encode && $inRun) {
-                $runs[$last][1] .= ' ' . $word; // adjacent encoded words: the space between them is not text, so it goes inside
-            } else {
-                $runs[] = [$encode, $word];
-            }
-        }
+        if (!self::wide($v)) return $v;
         $out = '';
         $col = $used;
         $put = static function (string $atom) use (&$out, &$col): void {
@@ -101,7 +85,7 @@ final class Mailer
             $col += strlen($atom);
         };
         $room = static fn(int $col): int => intdiv(76 - $col - strlen('=?UTF-8?B??='), 4) * 3;
-        foreach ($runs as [$encode, $text]) {
+        foreach ($this->runs($v) as [$encode, $text]) {
             if (!$encode) {
                 $put($text);
                 continue;
@@ -121,6 +105,38 @@ final class Mailer
             $put('=?UTF-8?B?' . base64_encode($chunk) . '?=');
         }
         return $out;
+    }
+
+    /**
+     * The value's words grouped into runs of [encode?, text]: consecutive
+     * words to encode share one run, since the space between two encoded
+     * words is dropped on decode and must sit inside the encoded text.
+     *
+     * @return list<array{bool, string}>
+     */
+    private function runs(string $v): array
+    {
+        $runs = [];
+        $words = substr_count($v, '"') % 2 === 0
+            ? (preg_split('/ (?=(?:[^"]*"[^"]*")*[^"]*$)/', $v) ?: [$v]) // split on spaces outside quotes
+            : explode(' ', $v); // unpaired quote: no quoted strings to keep whole
+        foreach ($words as $word) {
+            $last = array_key_last($runs);
+            $inRun = $last !== null && $runs[$last][0];
+            $quoted = strlen($word) > 1 && $word[0] === '"' && $word[-1] === '"';
+            $encode = (self::wide($word) && ($quoted || strpbrk($word, '<@') === false)) || ($word === '' && $inRun); // a doubled space stays inside the word
+            if ($encode && $inRun) {
+                $runs[$last][1] .= ' ' . $word;
+            } else {
+                $runs[] = [$encode, $word];
+            }
+        }
+        return $runs;
+    }
+
+    private static function wide(string $s): bool
+    {
+        return preg_match('/[^\x20-\x7E]/', $s) === 1;
     }
 
     /**
