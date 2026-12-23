@@ -178,7 +178,6 @@ final class S3
         if ($file !== null) {
             $body = @fopen($file, 'rb');
             if ($body === false) {
-                curl_close($handle);
                 throw new \RuntimeException("Cannot read {$file}");
             }
             $opts[CURLOPT_PUT] = true;
@@ -194,7 +193,6 @@ final class S3
             if (is_resource($body)) {
                 fclose($body); // ext-curl does not close the handle we gave it
             }
-            curl_close($handle);
         }
         if ($status === 0) {
             throw new \RuntimeException("S3 request failed: {$error}");

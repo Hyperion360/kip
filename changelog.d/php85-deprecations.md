@@ -1,0 +1,1 @@
+Fixed: on PHP 8.5 the S3 client, the OAuth providers and the build smoke test no longer print deprecation notices: they stop calling `curl_close()` (it has done nothing since PHP 8.0), and the smoke test reads the response status from the stream instead of `$http_response_header`.

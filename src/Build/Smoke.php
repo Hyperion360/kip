@@ -163,13 +163,15 @@ final class Smoke
         $context = stream_context_create(['http' => ['method' => 'GET', 'timeout' => 2, 'ignore_errors' => true]]);
         set_error_handler(static fn(): bool => true);
         try {
-            $body = file_get_contents("http://{$host}:{$port}/", false, $context);
+            $stream = fopen("http://{$host}:{$port}/", 'rb', false, $context);
         } finally {
             restore_error_handler();
         }
-        if ($body === false) return null;
-        // A successful HTTP-wrapper fetch always defines the response headers.
-        foreach ($http_response_header as $header) {
+        if ($stream === false) return null;
+        // The HTTP wrapper keeps the response headers in the stream's metadata.
+        $headers = stream_get_meta_data($stream)['wrapper_data'] ?? [];
+        fclose($stream);
+        foreach (is_array($headers) ? $headers : [] as $header) {
             if (preg_match('#^HTTP/\S+\s+(\d+)#', $header, $m) === 1) return (int) $m[1];
         }
         return null;

@@ -161,7 +161,6 @@ trait OAuthStubServer
             $response = curl_exec($handle);
             $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
             $error = curl_error($handle);
-            curl_close($handle);
             if ($response === false || $status === 0) {
                 throw new \RuntimeException("request to {$url} failed: {$error}");
             }
