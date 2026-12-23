@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-23
+
+### Security
+- the admin panel admits a user only when `users.is_admin` is exactly 1, so a stored `'1x'` or `1.9` (which PHP cast to 1) now gets 403 and every admin link and screen treats it as not an admin; a new migration, `011_check_users_is_admin.sql` in the skeleton and `012` in the blog, rebuilds the column with a CHECK so the database refuses any value but integer 0 or 1 while keeping exactly today's admins; an app made from an older skeleton copies that file into its own `app/migrations/` (chapter 12).
+
+### Added
+- `Mailer::send()` takes optional extra headers (such as `List-Unsubscribe`) and an HTML part, sent as `multipart/alternative` with the plain body first; `From`, `To`, `Cc`, `Bcc`, `Subject`, `Date`, `MIME-Version` and `Content-*` names are refused, and the dev mail preview shows an HTML message's plain part.
+
+### Fixed
+- on PHP 8.5 the S3 client, the OAuth providers and the build smoke test no longer print deprecation notices: they stop calling `curl_close()` (it has done nothing since PHP 8.0), and the smoke test reads the response status from the stream instead of `$http_response_header`.
+
 ## [0.8.1] - 2026-12-19
 
 ### Added
