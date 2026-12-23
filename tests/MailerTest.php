@@ -174,4 +174,35 @@ final class MailerTest extends TestCase
         $out = (string) file_get_contents($this->log);
         $this->assertStringContainsString("Subject: =?UTF-8?B?" . base64_encode('Grüße') . "?= from =?UTF-8?B?" . base64_encode('Köln') . "?=\r\n", $out);
     }
+
+    public function test_a_quoted_display_name_mixing_ascii_and_non_ascii_is_encoded_whole_so_its_quotes_pair_up(): void
+    {
+        $m = new Mailer(['transport' => 'log', 'log_path' => $this->log, 'from' => 'noreply@kip.test']);
+        $m->send('you@example.com', 'Hi', 'Body', ['Reply-To' => '"Doe, José" <jose@example.com>', 'X-Alt' => '"José Doe" <jose@example.com>']);
+        $out = (string) file_get_contents($this->log);
+        $this->assertStringContainsString("Reply-To: =?UTF-8?B?" . base64_encode('"Doe, José"') . "?= <jose@example.com>\r\n", $out);
+        $this->assertStringContainsString("X-Alt: =?UTF-8?B?" . base64_encode('"José Doe"') . "?= <jose@example.com>\r\n", $out);
+    }
+
+    public function test_a_subject_with_an_unpaired_quote_still_goes_out_seven_bit(): void
+    {
+        $m = new Mailer(['transport' => 'log', 'log_path' => $this->log, 'from' => 'noreply@kip.test']);
+        $m->send('you@example.com', 'Say "Grüße aus Köln" now, "x', 'Body');
+        $headers = explode("\r\n\r\n", (string) file_get_contents($this->log), 2)[0];
+        $this->assertDoesNotMatchRegularExpression('/[^\x00-\x7F]/', $headers);
+    }
+
+    public function test_a_doubled_space_at_the_fold_never_leaves_a_line_of_only_whitespace(): void
+    {
+        $m = new Mailer(['transport' => 'log', 'log_path' => $this->log, 'from' => 'noreply@kip.test']);
+        for ($k = 70; $k <= 78; $k++) {
+            $m->send('you@example.com', 'Hi', 'Body', ['X-N' => 'é ' . str_repeat('a', $k) . '  ' . str_repeat('b', 80)]);
+        }
+        foreach (array_filter(explode("\r\n----\r\n", (string) file_get_contents($this->log))) as $message) {
+            $headers = explode("\r\n\r\n", $message, 2)[0];
+            foreach (explode("\r\n", $headers) as $line) {
+                $this->assertNotSame('', trim($line, ' '), 'a header line holds only whitespace');
+            }
+        }
+    }
 }

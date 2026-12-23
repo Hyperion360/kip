@@ -64,7 +64,8 @@ final class Mailer
      * (UTF-8, base64) for each run of words holding such a byte; ASCII words
      * stay plain, so an address in <...> or a URL is still parseable. A word
      * with "<" or "@" is never encoded (an encoded word may not sit inside an
-     * address). The result folds onto continuation lines of at most 76
+     * address). A quoted string is one word, encoded whole with its quotes so
+     * they still pair up. The result folds onto continuation lines of at most 76
      * characters, $used counting the header name already on the first line.
      * Each encoded word holds whole characters only. Plain ASCII passes
      * through unchanged.
@@ -74,10 +75,14 @@ final class Mailer
         $wide = static fn(string $s): bool => preg_match('/[^\x20-\x7E]/', $s) === 1;
         if (!$wide($v)) return $v;
         $runs = []; // [encode?, text]
-        foreach (explode(' ', $v) as $word) {
+        $words = substr_count($v, '"') % 2 === 0
+            ? (preg_split('/ (?=(?:[^"]*"[^"]*")*[^"]*$)/', $v) ?: [$v]) // split on spaces outside quotes
+            : explode(' ', $v); // unpaired quote: no quoted strings to keep whole
+        foreach ($words as $word) {
             $last = array_key_last($runs);
             $inRun = $last !== null && $runs[$last][0];
-            $encode = ($wide($word) && strpbrk($word, '<@') === false) || ($word === '' && $inRun); // a doubled space stays inside the word
+            $quoted = strlen($word) > 1 && $word[0] === '"' && $word[-1] === '"';
+            $encode = ($wide($word) && ($quoted || strpbrk($word, '<@') === false)) || ($word === '' && $inRun); // a doubled space stays inside the word
             if ($encode && $inRun) {
                 $runs[$last][1] .= ' ' . $word; // adjacent encoded words: the space between them is not text, so it goes inside
             } else {
@@ -88,7 +93,7 @@ final class Mailer
         $col = $used;
         $put = static function (string $atom) use (&$out, &$col): void {
             if ($out !== '') {
-                $fold = $col + 1 + strlen($atom) > 76;
+                $fold = $atom !== '' && $col + 1 + strlen($atom) > 76; // never fold for an empty atom: that would leave a line of only a space
                 $out .= $fold ? "\r\n " : ' ';
                 $col = $fold ? 1 : $col + 1;
             }
