@@ -194,6 +194,14 @@ final class MailPreviewTest extends TestCase
         $this->assertStringNotContainsString('=?UTF-8?B?', $body);
     }
 
+    public function test_a_subject_mixing_plain_and_encoded_words_is_shown_exactly_as_sent(): void
+    {
+        $subject = 'Grüße  from Köln, a long greeting for ' . str_repeat('Zoë and Chloé ', 6) . 'end';
+        (new Mailer(['transport' => 'log', 'log_path' => $this->logPath]))->send('a@example.com', $subject, 'Body');
+        $body = $this->client()->actingAs(1)->get('/admin/mail')->body;
+        $this->assertStringContainsString(htmlspecialchars($subject), $body);
+    }
+
     public function test_subject_and_body_are_escaped(): void
     {
         $this->send('a@example.com', '<img src=x onerror=alert(1)>', "<script>alert(2)</script>");

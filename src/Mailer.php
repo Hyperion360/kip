@@ -60,30 +60,62 @@ final class Mailer
     }
 
     /**
-     * A header value with any non-ASCII byte becomes RFC 2047 encoded words
-     * (UTF-8, base64), folded onto continuation lines. Each word holds whole
-     * characters only, sized so its line stays within 78 characters after
-     * the $used characters already on it (the header name). Plain ASCII
-     * passes through unchanged.
+     * A header value with any non-ASCII byte gets RFC 2047 encoded words
+     * (UTF-8, base64) for each run of words holding such a byte; ASCII words
+     * stay plain, so an address in <...> or a URL is still parseable. A word
+     * with "<" or "@" is never encoded (an encoded word may not sit inside an
+     * address). The result folds onto continuation lines of at most 76
+     * characters, $used counting the header name already on the first line.
+     * Each encoded word holds whole characters only. Plain ASCII passes
+     * through unchanged.
      */
     private function encoded(string $v, int $used): string
     {
-        if (preg_match('/[^\x20-\x7E]/', $v) !== 1) return $v;
-        $chars = preg_split('//u', $v, -1, PREG_SPLIT_NO_EMPTY) ?: str_split($v); // invalid UTF-8: whole bytes
-        $room = static fn(int $used): int => max(4, intdiv(76 - $used - strlen('=?UTF-8?B??='), 4) * 3);
-        $words = [];
-        $chunk = '';
-        $limit = $room($used);
-        foreach ($chars as $c) {
-            if ($chunk !== '' && strlen($chunk . $c) > $limit) {
-                $words[] = $chunk;
-                $chunk = '';
-                $limit = $room(1); // a continuation line starts with one space
+        $wide = static fn(string $s): bool => preg_match('/[^\x20-\x7E]/', $s) === 1;
+        if (!$wide($v)) return $v;
+        $runs = []; // [encode?, text]
+        foreach (explode(' ', $v) as $word) {
+            $last = array_key_last($runs);
+            $inRun = $last !== null && $runs[$last][0];
+            $encode = ($wide($word) && strpbrk($word, '<@') === false) || ($word === '' && $inRun); // a doubled space stays inside the word
+            if ($encode && $inRun) {
+                $runs[$last][1] .= ' ' . $word; // adjacent encoded words: the space between them is not text, so it goes inside
+            } else {
+                $runs[] = [$encode, $word];
             }
-            $chunk .= $c;
         }
-        $words[] = $chunk;
-        return implode("\r\n ", array_map(static fn(string $w): string => '=?UTF-8?B?' . base64_encode($w) . '?=', $words));
+        $out = '';
+        $col = $used;
+        $put = static function (string $atom) use (&$out, &$col): void {
+            if ($out !== '') {
+                $fold = $col + 1 + strlen($atom) > 76;
+                $out .= $fold ? "\r\n " : ' ';
+                $col = $fold ? 1 : $col + 1;
+            }
+            $out .= $atom;
+            $col += strlen($atom);
+        };
+        $room = static fn(int $col): int => intdiv(76 - $col - strlen('=?UTF-8?B??='), 4) * 3;
+        foreach ($runs as [$encode, $text]) {
+            if (!$encode) {
+                $put($text);
+                continue;
+            }
+            $chars = preg_split('//u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: str_split($text); // invalid UTF-8: whole bytes
+            $limit = $out === '' ? max(4, $room($col)) : $room($col + 1);
+            if ($limit < 4) $limit = $room(1); // no room left on this line: the first word folds onto the next
+            $chunk = '';
+            foreach ($chars as $c) {
+                if ($chunk !== '' && strlen($chunk . $c) > $limit) {
+                    $put('=?UTF-8?B?' . base64_encode($chunk) . '?=');
+                    $chunk = '';
+                    $limit = $room(1); // a continuation line starts with one space
+                }
+                $chunk .= $c;
+            }
+            $put('=?UTF-8?B?' . base64_encode($chunk) . '?=');
+        }
+        return $out;
     }
 
     /**

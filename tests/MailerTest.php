@@ -158,4 +158,20 @@ final class MailerTest extends TestCase
         $m->send('you@example.com', 'Plain =?subject?=', 'Body');
         $this->assertStringContainsString("Subject: Plain =?subject?=\r\n", (string) file_get_contents($this->log));
     }
+
+    public function test_an_address_header_encodes_only_the_display_name_so_the_address_stays_parseable(): void
+    {
+        $m = new Mailer(['transport' => 'log', 'log_path' => $this->log, 'from' => 'noreply@kip.test']);
+        $m->send('you@example.com', 'Hi', 'Body', ['Reply-To' => 'José Núñez <jose@example.com>']);
+        $out = (string) file_get_contents($this->log);
+        $this->assertStringContainsString("Reply-To: =?UTF-8?B?" . base64_encode('José Núñez') . "?= <jose@example.com>\r\n", $out);
+    }
+
+    public function test_ascii_words_between_non_ascii_ones_stay_plain_and_the_value_decodes_whole(): void
+    {
+        $m = new Mailer(['transport' => 'log', 'log_path' => $this->log, 'from' => 'noreply@kip.test']);
+        $m->send('you@example.com', 'Grüße from Köln', 'Body');
+        $out = (string) file_get_contents($this->log);
+        $this->assertStringContainsString("Subject: =?UTF-8?B?" . base64_encode('Grüße') . "?= from =?UTF-8?B?" . base64_encode('Köln') . "?=\r\n", $out);
+    }
 }
