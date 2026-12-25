@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-24
+
+### Fixed
+- the non-ASCII words of a subject or extra header value are sent as RFC 2047 encoded words (UTF-8, base64, folded under 76 characters a line) instead of raw 8-bit bytes, with ASCII words and addresses left plain, and the dev mail preview decodes them; the log transport now records a non-ASCII subject in its encoded form.
+- admin panel polish. A disabled pager link is drawn flat and dashed instead of as a live button; checkboxes draw a themed box, so an unchecked one no longer reads as disabled in dark mode (native in forced colors); filter controls and Apply share one 44px height; a command in help text no longer breaks mid-word; Edit and Delete sit further apart and get 44px targets on touch layouts; tables stay tables down to 640px (cards below that) and the filter panel stays open from 600px; the "No" chip fill is visible on a row; and a wide table scrolls inside its frame instead of widening the page.
+
 ## [0.9.0] - 2026-12-23
 
 ### Security
