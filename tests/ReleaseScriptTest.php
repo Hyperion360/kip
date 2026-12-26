@@ -280,6 +280,25 @@ final class ReleaseScriptTest extends TestCase
         $this->assertSame(1, preg_match('//u', $tag), 'tag message must be valid UTF-8, got: ' . bin2hex(substr($tag, -20)));
     }
 
+    public function testThePrintedPublishStepCarriesTheWholeSectionPastTheTagCap(): void
+    {
+        // The tag message stops at 2000 bytes, so the release page must not be fed from
+        // it: the printed notes command reads the CHANGELOG section, which is never cut.
+        for ($i = 1; $i <= 40; $i++) $this->frag(sprintf('a-%02d.md', $i), sprintf('Added: entry %02d ', $i) . str_repeat('x', 60));
+
+        [$code, $out] = $this->release('9.9.9');
+
+        self::assertSame(0, $code, $out);
+        self::assertSame(1, preg_match('/^  2\. (.+) \| gh release create v9\.9\.9 /m', $out, $m), $out);
+        exec('cd ' . escapeshellarg($this->fixture) . ' && ' . $m[1], $notes, $rc);
+        $notes = implode("\n", $notes);
+        self::assertSame(0, $rc);
+        self::assertGreaterThan(2000, strlen($notes));
+        self::assertStringStartsWith('## [9.9.9] - ', $notes);
+        self::assertStringContainsString('- entry 40 ', $notes);
+        self::assertStringNotContainsString('## [Unreleased]', $notes);
+    }
+
     public function testAFragmentWithoutAKnownTypePrefixIsRefused(): void
     {
         $this->frag('bad.md', 'Broke: not a Keep a Changelog type');

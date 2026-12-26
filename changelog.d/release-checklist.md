@@ -1,1 +1,1 @@
-Changed: `bin/release` ends by printing the rest of the release checklist with the version filled in: push the commit and tag, publish the GitHub release page from the tag notes marked Latest, and confirm it in `gh release list`.
+Changed: `bin/release` ends by printing the rest of the release checklist with the version filled in: push the commit and tag, publish the GitHub release page from the full `CHANGELOG.md` section (the tag message stops at 2000 bytes) marked Latest, and confirm it in `gh release list`.

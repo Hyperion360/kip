@@ -62,8 +62,10 @@ by hand, and it is not done until every step below is:
    tag is not a release, even when it looks the same.
 2. Review the printed notes, then push the commit and the tag:
    `git push origin main v<x.y.z>`.
-3. Publish the GitHub release page from the tag's notes and mark it Latest:
-   `git tag -l --format='%(contents:body)' v<x.y.z> | gh release create v<x.y.z> --verify-tag --title v<x.y.z> --latest --notes-file -`.
+3. Publish the GitHub release page from the version's `CHANGELOG.md`
+   section and mark it Latest (the tag message stops at 2000 bytes, so it
+   is not the source):
+   `awk '/^## \[/{if(f)exit; f=index($0,"## [<x.y.z>] - ")==1} f' CHANGELOG.md | gh release create v<x.y.z> --verify-tag --title v<x.y.z> --latest --notes-file -`.
 4. Confirm `gh release list` shows the new tag as Latest and every earlier
    tag with a page of its own.
 

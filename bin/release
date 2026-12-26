@@ -107,5 +107,6 @@ if ($c3 !== 0) {
 }
 echo "tagged {$tag}. Review the notes above; the release is done only after all three steps (owner gate):\n"
     . "  1. git push origin main {$tag}\n"
-    . "  2. git tag -l --format='%(contents:body)' {$tag} | gh release create {$tag} --verify-tag --title {$tag} --latest --notes-file -\n"
+    // The notes come from CHANGELOG.md, not the tag: the tag message stops at 2000 bytes.
+    . "  2. awk '/^## \\[/{if(f)exit; f=index(\$0,\"## [{$version}] - \")==1} f' CHANGELOG.md | gh release create {$tag} --verify-tag --title {$tag} --latest --notes-file -\n"
     . "  3. gh release list   (the {$tag} row reads Latest)\n";
