@@ -299,6 +299,23 @@ final class ReleaseScriptTest extends TestCase
         self::assertStringNotContainsString('## [Unreleased]', $notes);
     }
 
+    public function testThePrintedPublishStepStopsBeforeTheOlderSection(): void
+    {
+        $this->seedChangelog('');
+        $this->frag('a.md', 'Added: newest entry');
+
+        [$code, $out] = $this->release('9.9.9');
+
+        self::assertSame(0, $code, $out);
+        self::assertSame(1, preg_match('/^  2\. (.+) \| gh release create v9\.9\.9 /m', $out, $m), $out);
+        exec('cd ' . escapeshellarg($this->fixture) . ' && ' . $m[1], $notes, $rc);
+        $notes = implode("\n", $notes);
+        self::assertSame(0, $rc);
+        self::assertStringContainsString('- newest entry', $notes);
+        self::assertStringNotContainsString('## [0.4.0]', $notes);
+        self::assertStringNotContainsString('legacy prose entry', $notes);
+    }
+
     public function testAFragmentWithoutAKnownTypePrefixIsRefused(): void
     {
         $this->frag('bad.md', 'Broke: not a Keep a Changelog type');
