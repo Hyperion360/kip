@@ -118,6 +118,11 @@ final class ReleaseScriptTest extends TestCase
 
         self::assertSame(0, $code, $out);
         self::assertStringContainsString('tagged v9.9.9', $out);
+        // the run ends with the whole checklist: a tag alone is not a release until the
+        // push and the GitHub release page (marked Latest) are done too
+        self::assertStringContainsString('1. git push origin main v9.9.9', $out);
+        self::assertStringContainsString('gh release create v9.9.9 --verify-tag --title v9.9.9 --latest --notes-file -', $out);
+        self::assertStringContainsString('3. gh release list', $out);
         $log = $this->changelog();
         self::assertStringContainsString("## [Unreleased]\n\n## [9.9.9] - ", $log);
         self::assertMatchesRegularExpression('/## \[9\.9\.9\] - \d{4}-\d{2}-\d{2}/', $log);

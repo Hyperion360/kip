@@ -53,8 +53,23 @@ notes before anything is pushed. A new MINOR also moves the `dev-main`
 branch alias in `composer.json` and the `kip/framework` constraint in
 `skeleton/` and `examples/blog/` to that minor (for 0.9.0: `0.9.x-dev` and
 `^0.9@dev`), then refreshes their locks; `tests/VersionLabelsTest.php`
-fails until it is done. Pushing the tag
-(`git push origin main --tags`) is a separate, explicit step. A fix that
+fails until it is done.
+
+The script never pushes or publishes; the maintainer finishes the release
+by hand, and it is not done until every step below is:
+
+1. Release only through `bin/release`. A hand-written section, commit, or
+   tag is not a release, even when it looks the same.
+2. Review the printed notes, then push the commit and the tag:
+   `git push origin main v<x.y.z>`.
+3. Publish the GitHub release page from the tag's notes and mark it Latest:
+   `git tag -l --format='%(contents:body)' v<x.y.z> | gh release create v<x.y.z> --verify-tag --title v<x.y.z> --latest --notes-file -`.
+4. Confirm `gh release list` shows the new tag as Latest and every earlier
+   tag with a page of its own.
+
+`bin/release` prints steps 2 to 4 with the version filled in.
+
+A fix that
 must ship against an older release lands on `main` first and is
 cherry-picked to a branch cut from that release's tag; nothing merges from
 a release branch back to `main`.

@@ -105,4 +105,7 @@ if ($c3 !== 0) {
     // (fragments consumed), so tagging is a manual, named step.
     fwrite(STDERR, "git tag failed\nrecover with: git tag -a {$tag} -m <release notes> HEAD\n"); exit(1);
 }
-echo "tagged {$tag}. Review the notes above, then: git push origin main --tags (owner gate)\n";
+echo "tagged {$tag}. Review the notes above; the release is done only after all three steps (owner gate):\n"
+    . "  1. git push origin main {$tag}\n"
+    . "  2. git tag -l --format='%(contents:body)' {$tag} | gh release create {$tag} --verify-tag --title {$tag} --latest --notes-file -\n"
+    . "  3. gh release list   (the {$tag} row reads Latest)\n";

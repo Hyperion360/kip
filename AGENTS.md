@@ -59,6 +59,11 @@ the [user guide](docs/guide/README.md), [architecture](docs/architecture.md),
   third-party trees.
 - The framework is pre-1.0 with a written stability promise: boring upgrades,
   no rewrites. Breaking changes need a deprecation cycle first.
+- Release only with `bin/release`, never a hand-built changelog section,
+  commit, or tag. A release is finished only when the tag is pushed and its
+  GitHub release page exists and is marked Latest (the checklist in
+  [CONTRIBUTING.md](CONTRIBUTING.md#releasing)). Pushing and publishing are
+  owner-approved steps.
 - Never make a failing check pass by weakening it: no raised query budget,
   skipped or deleted test, loosened assertion, new static-analysis ignore,
   or new `scripts/check-docs.php` exception entry to get `composer check`
